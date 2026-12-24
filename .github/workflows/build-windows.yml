@@ -20,9 +20,14 @@ jobs:
         with:
           toolchain: stable
           target: x86_64-pc-windows-msvc
-          cache: true
-          cache-directories: |
-            native/target
+          cache: false
+          rustflags: ""
+
+      - name: Caché de dependencias Rust (native/)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "native -> target"
+          cache-on-failure: true
 
       - name: Configurar Python para generar lagping.ico
         uses: actions/setup-python@v5

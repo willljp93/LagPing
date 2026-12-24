@@ -320,6 +320,7 @@ pub struct DeviceFormInput {
     pub notes: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct EffectiveCredential {
     pub mode: CredentialMode,
@@ -328,6 +329,7 @@ pub struct EffectiveCredential {
     pub has_password_in_session: bool,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct ExportPayload {
     pub app: String,
@@ -359,6 +361,7 @@ pub struct TopologyNodeLayout {
     pub internet_ms_label: String,
     pub x: f32,
     pub y: f32,
+    #[allow(dead_code)]
     pub level: usize,
 }
 
@@ -374,7 +377,9 @@ pub struct TopologyEdgeLayout {
 
 #[derive(Debug, Clone)]
 pub struct TopologyLayout {
+    #[allow(dead_code)]
     pub width: f32,
+    #[allow(dead_code)]
     pub height: f32,
     pub nodes: Vec<TopologyNodeLayout>,
     pub edges: Vec<TopologyEdgeLayout>,
@@ -393,5 +398,6 @@ pub struct ResolvedAccent {
     pub hex: &'static str,
     pub soft_hex: &'static str,
     pub contrast_hex: &'static str,
+    #[allow(dead_code)]
     pub label: &'static str,
 }

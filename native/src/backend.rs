@@ -169,6 +169,7 @@ pub fn status_label(s: DeviceStatus) -> &'static str {
     }
 }
 
+#[allow(dead_code)]
 pub fn fault_mode_label(f: FaultMode) -> &'static str {
     match f {
         FaultMode::None => "Operación normal",
@@ -196,6 +197,7 @@ pub fn window_material_label(m: WindowMaterial) -> &'static str {
     }
 }
 
+#[allow(dead_code)]
 pub fn sidebar_mode_label(m: SidebarMode) -> &'static str {
     match m {
         SidebarMode::Expanded => "Expandida",
@@ -204,6 +206,7 @@ pub fn sidebar_mode_label(m: SidebarMode) -> &'static str {
     }
 }
 
+#[allow(dead_code)]
 pub fn text_size_label(s: TextSizeOption) -> &'static str {
     match s {
         TextSizeOption::Small => "Pequeño",
@@ -220,6 +223,7 @@ pub fn text_scale_factor(s: TextSizeOption) -> f32 {
     }
 }
 
+#[allow(dead_code)]
 pub fn card_size_label(s: CardSizeOption) -> &'static str {
     match s {
         CardSizeOption::Compact => "Compacta",
@@ -1136,6 +1140,7 @@ pub fn delete_group(state: &mut AppState, group_id: &str) -> Result<(), String> 
     Ok(())
 }
 
+#[allow(dead_code)]
 pub fn poll_group(state: &mut AppState, group_id: &str, rng: &mut Rng) -> (usize, Vec<NetworkEvent>) {
     let ids: Vec<String> = state
         .devices
@@ -1182,6 +1187,7 @@ pub fn assign_profile_to_group(
     Ok(count)
 }
 
+#[allow(dead_code)]
 pub fn add_credential_profile(
     state: &mut AppState,
     secrets: &mut SessionSecrets,
@@ -1204,6 +1210,7 @@ pub fn add_credential_profile(
     Ok(id)
 }
 
+#[allow(dead_code)]
 pub fn delete_credential_profile(
     state: &mut AppState,
     secrets: &mut SessionSecrets,
