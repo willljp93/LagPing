@@ -206,3 +206,101 @@ export component FluentSliderRow inherits VerticalLayout {
         root.value-changed(root.value);
     }
 }
+
+export component FluentTextInput inherits Rectangle {
+    in-out property <string> text: "";
+    in property <string> placeholder-text: "";
+    in property <length> input-height: 32px;
+    in property <bool> monospace: false;
+    callback edited(string);
+    callback accepted(string);
+
+    height: root.input-height;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.border;
+    background: Theme.dark ? #161c26 : #ffffff;
+    clip: true;
+
+    if (root.text == "") : Text {
+        x: 10px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.placeholder-text;
+        color: Theme.text-subtle;
+        font-family: root.monospace ? "Consolas" : "";
+        font-size: Theme.fs-sm;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    ti := TextInput {
+        x: 10px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text <=> root.text;
+        single-line: true;
+        color: Theme.text;
+        selection-background-color: Theme.accent-soft;
+        selection-foreground-color: Theme.text;
+        font-family: root.monospace ? "Consolas" : "";
+        font-size: Theme.fs-sm;
+        vertical-alignment: center;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+    }
+}
+
+export component FluentCheckBox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    height: 28px;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: root.checked ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border);
+                background: root.checked ? Theme.accent : (Theme.dark ? #161c26 : #ffffff);
+
+                if (root.checked) : Text {
+                    text: "✓";
+                    color: Theme.accent-contrast;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.fs-sm;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}
+

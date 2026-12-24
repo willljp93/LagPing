@@ -1155,6 +1155,7 @@ pub fn poll_group(state: &mut AppState, group_id: &str, rng: &mut Rng) -> (usize
     (ids.len(), all_events)
 }
 
+#[allow(dead_code)]
 pub fn set_group_paused(state: &mut AppState, group_id: &str, paused: bool) {
     for d in &mut state.devices {
         if d.group_id == group_id {
@@ -1168,6 +1169,7 @@ pub fn set_group_paused(state: &mut AppState, group_id: &str, paused: bool) {
     }
 }
 
+#[allow(dead_code)]
 pub fn assign_profile_to_group(
     state: &mut AppState,
     group_id: &str,
@@ -1341,9 +1343,9 @@ pub fn compute_topology_layout(devices: &[NetworkDevice]) -> TopologyLayout {
         levels[lvl].push(d);
     }
 
-    let width = 920.0_f32;
+    let width = 960.0_f32;
     let level_gap = 122.0_f32;
-    let top_pad = 64.0_f32;
+    let top_pad = 60.0_f32;
     let height = (top_pad * 2.0 + (max_level as f32) * level_gap).max(460.0);
 
     let mut nodes = Vec::new();
@@ -1351,10 +1353,15 @@ pub fn compute_topology_layout(devices: &[NetworkDevice]) -> TopologyLayout {
 
     for (lvl, items) in levels.iter().enumerate() {
         let count = items.len();
-        let step_x = width / (count as f32 + 1.0);
         let y = top_pad + (lvl as f32) * level_gap;
         for (idx, d) in items.iter().enumerate() {
-            let x = step_x * (idx as f32 + 1.0);
+            let x = if count == 1 {
+                width * 0.5
+            } else {
+                let usable = (width - 24.0).max(1.0);
+                let slot = usable / (count as f32);
+                12.0 + slot * (idx as f32 + 0.5)
+            };
             pos_map.insert(d.id.clone(), (x, y));
             nodes.push(TopologyNodeLayout {
                 device_id: d.id.clone(),

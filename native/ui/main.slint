@@ -1,5 +1,5 @@
-import { CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
-import { Theme, FluentButton, FluentCard, FluentSliderRow } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, FluentButton, FluentCard, FluentSliderRow, FluentTextInput, FluentCheckBox } from "theme.slint";
 import {
     DeviceCardItem,
     GroupOptionItem,
@@ -52,19 +52,22 @@ component NavRow inherits Rectangle {
         spacing: 10px;
         alignment: root.collapsed ? center : start;
 
-        Rectangle {
-            width: 22px;
-            height: 22px;
-            border-radius: 5px;
-            background: root.active ? Theme.accent-soft : transparent;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 5px;
+                background: root.active ? Theme.accent-soft : transparent;
 
-            Text {
-                text: root.short-glyph;
-                color: root.active ? Theme.accent : Theme.text-muted;
-                font-size: Theme.fs-sm;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+                Text {
+                    text: root.short-glyph;
+                    color: root.active ? Theme.accent : Theme.text-muted;
+                    font-size: Theme.fs-sm;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
             }
         }
 
@@ -464,11 +467,14 @@ export component AppWindow inherits Window {
                         spacing: 10px;
                         alignment: root.sidebar-mode == "collapsed" ? center : start;
 
-                        Image {
-                            source: @image-url("../assets/lagping_icon.jpg");
-                            width: 28px;
-                            height: 28px;
-                            image-fit: cover;
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("../assets/lagping_icon.jpg");
+                                width: 28px;
+                                height: 28px;
+                                image-fit: cover;
+                            }
                         }
 
                         if (root.sidebar-mode != "collapsed") : Text {
@@ -594,21 +600,27 @@ export component AppWindow inherits Window {
                         spacing: 6px;
                         alignment: start;
 
-                        FluentButton {
-                            label: "≡";
-                            btn-height: 30px;
-                            pad-x: 10px;
-                            clicked => {
-                                root.set-sidebar-mode(root.sidebar-mode == "hidden" ? "expanded" : "hidden");
+                        VerticalLayout {
+                            alignment: center;
+                            FluentButton {
+                                label: "≡";
+                                btn-height: 30px;
+                                pad-x: 10px;
+                                clicked => {
+                                    root.set-sidebar-mode(root.sidebar-mode == "hidden" ? "expanded" : "hidden");
+                                }
                             }
                         }
 
-                        if (root.sidebar-mode != "hidden") : FluentButton {
-                            label: root.sidebar-mode == "collapsed" ? "»" : "«";
-                            btn-height: 30px;
-                            pad-x: 10px;
-                            clicked => {
-                                root.set-sidebar-mode(root.sidebar-mode == "collapsed" ? "expanded" : "collapsed");
+                        if (root.sidebar-mode != "hidden") : VerticalLayout {
+                            alignment: center;
+                            FluentButton {
+                                label: root.sidebar-mode == "collapsed" ? "»" : "«";
+                                btn-height: 30px;
+                                pad-x: 10px;
+                                clicked => {
+                                    root.set-sidebar-mode(root.sidebar-mode == "collapsed" ? "expanded" : "collapsed");
+                                }
                             }
                         }
 
@@ -632,19 +644,25 @@ export component AppWindow inherits Window {
                         spacing: 8px;
                         alignment: end;
 
-                        FluentButton {
-                            label: root.summary.offline > 0
-                                ? "Bandeja (" + root.summary.offline + ")"
-                                : "Bandeja";
-                            btn-height: 30px;
-                            clicked => { root.tray-menu-open = !root.tray-menu-open; }
+                        VerticalLayout {
+                            alignment: center;
+                            FluentButton {
+                                label: root.summary.offline > 0
+                                    ? "Bandeja (" + root.summary.offline + ")"
+                                    : "Bandeja";
+                                btn-height: 30px;
+                                clicked => { root.tray-menu-open = !root.tray-menu-open; }
+                            }
                         }
 
-                        FluentButton {
-                            label: "+ Añadir equipo";
-                            primary: true;
-                            btn-height: 30px;
-                            clicked => { root.open-create-device(); }
+                        VerticalLayout {
+                            alignment: center;
+                            FluentButton {
+                                label: "+ Añadir equipo";
+                                primary: true;
+                                btn-height: 30px;
+                                clicked => { root.open-create-device(); }
+                            }
                         }
                     }
                 }
@@ -696,13 +714,12 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             spacing: 8px;
 
-                            LineEdit {
-                                width: 220px;
-                                height: 32px;
+                            FluentTextInput {
+                                width: 230px;
+                                input-height: 32px;
                                 placeholder-text: "Buscar equipo, IP o modelo…";
-                                text: root.search-query;
+                                text <=> root.search-query;
                                 edited(t) => {
-                                    root.search-query = t;
                                     root.search-changed(t);
                                 }
                             }
@@ -904,17 +921,17 @@ export component AppWindow inherits Window {
                             clip: true;
 
                             Rectangle {
-                                width: 920px;
+                                width: 960px;
                                 height: 480px;
                                 x: max(0px, (parent.width - self.width) / 2);
 
                                 // Líneas de enlace
                                 for edge in root.topo-edges : Path {
-                                    width: 920px;
+                                    width: 960px;
                                     height: 480px;
                                     viewbox-x: 0;
                                     viewbox-y: 0;
-                                    viewbox-width: 920;
+                                    viewbox-width: 960;
                                     viewbox-height: 480;
                                     commands: edge.path-commands;
                                     stroke: Theme.status-color(edge.status-key);
@@ -990,10 +1007,13 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        FluentButton {
-                            label: "Cambiar equipo";
-                            btn-height: 30px;
-                            clicked => { root.select-next-terminal-device(); }
+                        VerticalLayout {
+                            alignment: center;
+                            FluentButton {
+                                label: "Cambiar equipo";
+                                btn-height: 30px;
+                                clicked => { root.select-next-terminal-device(); }
+                            }
                         }
                     }
 
@@ -1020,7 +1040,8 @@ export component AppWindow inherits Window {
 
                             VerticalLayout {
                                 padding: 14px;
-                                spacing: 6px;
+                                spacing: 10px;
+                                alignment: start;
 
                                 for line in root.term-lines : Text {
                                     text: line.text;
@@ -1047,12 +1068,12 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        LineEdit {
+                        FluentTextInput {
                             horizontal-stretch: 1;
-                            height: 34px;
+                            input-height: 34px;
+                            monospace: true;
                             placeholder-text: "Escribe un comando (ej. help, uptime, ping)…";
-                            text: root.term-input;
-                            edited(t) => { root.term-input = t; }
+                            text <=> root.term-input;
                             accepted(t) => {
                                 root.run-terminal-cmd(t);
                                 root.term-input = "";
@@ -1079,6 +1100,7 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         padding: 18px;
                         spacing: 12px;
+                        alignment: start;
 
                         HorizontalLayout {
                             spacing: 6px;
@@ -1092,12 +1114,14 @@ export component AppWindow inherits Window {
                         }
 
                         FluentCard {
+                            clip: true;
                             VerticalLayout {
+                                alignment: start;
                                 for ev in root.events : Rectangle {
-                                    min-height: 54px;
+                                    height: 62px;
                                     background: eta.has-hover ? Theme.surface-hover : transparent;
 
-                                    Rectangle { y: 0; width: parent.width; height: 1px; background: Theme.border; }
+                                    Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
 
                                     eta := TouchArea {
                                         mouse-cursor: pointer;
@@ -1250,10 +1274,13 @@ export component AppWindow inherits Window {
                                         max-val: 100;
                                         value-changed(v) => { root.set-overlay-opacity(v); }
                                     }
-                                    FluentButton {
-                                        label: "Probar alerta";
-                                        btn-height: 34px;
-                                        clicked => { root.test-alert(); }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        FluentButton {
+                                            label: "Probar alerta";
+                                            btn-height: 34px;
+                                            clicked => { root.test-alert(); }
+                                        }
                                     }
                                 }
 
@@ -1275,10 +1302,10 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: end;
-                                        CheckBox {
+                                        FluentCheckBox {
                                             text: "Mayor contraste en lectura";
                                             checked: Theme.high-contrast;
-                                            toggled => { root.toggle-high-contrast(self.checked); }
+                                            toggled(v) => { root.toggle-high-contrast(v); }
                                         }
                                     }
                                 }
@@ -1528,9 +1555,9 @@ export component AppWindow inherits Window {
 
                 if (root.form-error != "") : Text { text: root.form-error; color: Theme.err; font-size: Theme.fs-xs; }
 
-                LineEdit { placeholder-text: "Nombre del equipo"; text: root.form-name; edited(t) => { root.form-name = t; } }
-                LineEdit { placeholder-text: "IP o Host (ej. 192.168.88.10)"; text: root.form-host; edited(t) => { root.form-host = t; } }
-                LineEdit { placeholder-text: "Modelo (ej. hEX S, LiteBeam 5AC)"; text: root.form-model; edited(t) => { root.form-model = t; } }
+                FluentTextInput { placeholder-text: "Nombre del equipo"; text <=> root.form-name; }
+                FluentTextInput { placeholder-text: "IP o Host (ej. 192.168.88.10)"; text <=> root.form-host; }
+                FluentTextInput { placeholder-text: "Modelo (ej. hEX S, LiteBeam 5AC)"; text <=> root.form-model; }
 
                 Rectangle { vertical-stretch: 1; }
 
@@ -1573,6 +1600,7 @@ export component AppWindow inherits Window {
                     vertical-stretch: 1;
                     VerticalLayout {
                         spacing: 6px;
+                        alignment: start;
                         for g in root.groups : HorizontalLayout {
                             spacing: 8px;
                             Text { text: g.name; color: Theme.text; font-size: Theme.fs-sm; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
@@ -1584,11 +1612,10 @@ export component AppWindow inherits Window {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    LineEdit {
+                    FluentTextInput {
                         horizontal-stretch: 1;
                         placeholder-text: "Nuevo grupo…";
-                        text: root.new-group-name;
-                        edited(t) => { root.new-group-name = t; }
+                        text <=> root.new-group-name;
                     }
                     FluentButton {
                         label: "Crear";
