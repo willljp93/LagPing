@@ -1,0 +1,121 @@
+use std::fs;
+use std::path::Path;
+use std::rc::Rc;
+
+use image::{save_buffer, ColorType};
+use slint::platform::software_renderer::{
+    MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
+};
+use slint::platform::{Platform, WindowAdapter};
+use slint::{ComponentHandle, PhysicalSize};
+
+use crate::backend;
+use crate::models::{NavSection, ThemeMode};
+use crate::{sync_ui_from_state, AppRuntime, AppWindow};
+
+const SNAP_W: usize = 1280;
+const SNAP_H: usize = 800;
+
+struct SoftwarePlatform {
+    window: Rc<MinimalSoftwareWindow>,
+}
+
+impl Platform for SoftwarePlatform {
+    fn create_window_adapter(
+        &self,
+    ) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        Ok(self.window.clone())
+    }
+}
+
+fn save_snapshot(
+    window: &MinimalSoftwareWindow,
+    buffer: &mut Vec<PremultipliedRgbaColor>,
+    rgba_bytes: &mut Vec<u8>,
+    bg_rgb: (u8, u8, u8),
+    path: &Path,
+) -> Result<(), String> {
+    window.request_redraw();
+    window.draw_if_needed(|renderer| {
+        renderer.render(buffer, SNAP_W);
+    });
+
+    rgba_bytes.clear();
+    rgba_bytes.reserve(SNAP_W * SNAP_H * 4);
+    for px in buffer.iter() {
+        let a = px.alpha as f32 / 255.0;
+        let inv = 1.0 - a;
+        let r = (px.red as f32 + bg_rgb.0 as f32 * inv).clamp(0.0, 255.0) as u8;
+        let g = (px.green as f32 + bg_rgb.1 as f32 * inv).clamp(0.0, 255.0) as u8;
+        let b = (px.blue as f32 + bg_rgb.2 as f32 * inv).clamp(0.0, 255.0) as u8;
+        rgba_bytes.push(r);
+        rgba_bytes.push(g);
+        rgba_bytes.push(b);
+        rgba_bytes.push(255);
+    }
+
+    save_buffer(
+        path,
+        rgba_bytes,
+        SNAP_W as u32,
+        SNAP_H as u32,
+        ColorType::Rgba8,
+    )
+    .map_err(|e| format!("Error al guardar {:?}: {}", path, e))
+}
+
+/// Genera las 10 capturas PNG (5 vistas × oscuro/claro) sin requerir GPU ni monitor.
+pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(output_dir)
+        .map_err(|e| format!("No se pudo crear carpeta de capturas {:?}: {}", output_dir, e))?;
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+    window.set_size(PhysicalSize::new(SNAP_W as u32, SNAP_H as u32));
+
+    slint::platform::set_platform(Box::new(SoftwarePlatform {
+        window: window.clone(),
+    }))
+    .map_err(|e| format!("No se pudo inicializar plataforma de capturas: {}", e))?;
+
+    let ui = AppWindow::new().map_err(|e| format!("Error al crear AppWindow: {}", e))?;
+    ui.window().set_size(PhysicalSize::new(SNAP_W as u32, SNAP_H as u32));
+    ui.show().map_err(|e| format!("Error al mostrar ventana virtual: {}", e))?;
+
+    let mut rt = AppRuntime::new(backend::create_initial_state());
+    // Abrir una sesión SSH simulada realista en Terminal
+    if let Some(mk) = rt.state.devices.iter().find(|d| d.id == "dev-mk-core").cloned() {
+        rt.terminal_device_id = Some(mk.id.clone());
+        let mut lines = backend::execute_terminal_command(&mk, "/system resource print");
+        rt.terminal_lines.append(&mut lines);
+        let mut ping_lines = backend::execute_terminal_command(&mk, "/ping 1.1.1.1 count=4");
+        rt.terminal_lines.append(&mut ping_lines);
+    }
+
+    let mut buffer = vec![PremultipliedRgbaColor::default(); SNAP_W * SNAP_H];
+    let mut rgba_bytes = Vec::with_capacity(SNAP_W * SNAP_H * 4);
+
+    let views: [(NavSection, &str); 5] = [
+        (NavSection::Dashboard, "01_dashboard"),
+        (NavSection::Topology, "02_topologia"),
+        (NavSection::Terminal, "03_terminal"),
+        (NavSection::Events, "04_eventos"),
+        (NavSection::Settings, "05_ajustes"),
+    ];
+
+    for (nav, prefix) in views {
+        rt.active_nav = nav;
+        for (theme, suffix, bg_rgb) in [
+            (ThemeMode::Dark, "oscuro", (18, 22, 29)),
+            (ThemeMode::Light, "claro", (241, 244, 248)),
+        ] {
+            rt.state.settings.theme = theme;
+            sync_ui_from_state(&ui, &rt);
+            let filename = format!("{}_{}.png", prefix, suffix);
+            let target = output_dir.join(&filename);
+            save_snapshot(&window, &mut buffer, &mut rgba_bytes, bg_rgb, &target)?;
+            println!("Captura generada: {}", target.display());
+        }
+    }
+
+    Ok(())
+}

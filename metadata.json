@@ -1,0 +1,6 @@
+{
+  "name": "NetPulse — Monitor de Redes",
+  "description": "Monitor ligero estilo Windows 11 Fluent para equipos MikroTik, UBNT, switches, AP Wi-Fi y estaciones, con doble latencia local e internet, topología SVG y terminal SSH.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

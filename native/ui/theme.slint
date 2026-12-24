@@ -1,0 +1,208 @@
+// Tokens y componentes base Windows 11 Fluent Design para LagPing
+
+export global Theme {
+    in-out property <bool> dark: true;
+    in-out property <bool> high-contrast: false;
+    in-out property <float> text-scale: 1.0;
+    in-out property <int> surface-tint-pct: 55;
+    in-out property <int> overlay-opacity-pct: 90;
+    in-out property <string> material-label: "Translúcido suave";
+
+    in-out property <color> accent: #60cdff;
+    in-out property <color> accent-soft: #1b3547;
+    in-out property <color> accent-contrast: #11161d;
+
+    out property <color> bg: dark ? #12161d : #f1f4f8;
+    out property <color> mica-bg: dark
+        ? (high-contrast ? #161b24 : #171c25e8)
+        : (high-contrast ? #f7f9fc : #edf1f6ee);
+    out property <color> surface: dark
+        ? (high-contrast ? #1c232f : #1b222de6)
+        : (high-contrast ? #ffffff : #ffffffeb);
+    out property <color> surface-alt: dark ? #232b38 : #e9eef5;
+    out property <color> surface-hover: dark ? #2a3444 : #dfe7f1;
+    out property <color> overlay: dark ? #1a202bf2 : #fffffff4;
+    out property <color> border: dark
+        ? (high-contrast ? #475569 : #2e3848)
+        : (high-contrast ? #64748b : #d3dce7);
+    out property <color> border-strong: dark
+        ? (high-contrast ? #64748b : #414e63)
+        : (high-contrast ? #475569 : #aebccf);
+
+    out property <color> text: dark ? #f1f5f9 : #0f172a;
+    out property <color> text-muted: dark
+        ? (high-contrast ? #dbe4f0 : #a6b4c8)
+        : (high-contrast ? #334155 : #475569);
+    out property <color> text-subtle: dark
+        ? (high-contrast ? #cbd5e1 : #7c8ca3)
+        : (high-contrast ? #475569 : #64748b);
+
+    out property <color> ok: dark ? #4ade80 : #0f7b4f;
+    out property <color> warn: dark ? #fbbf24 : #b45309;
+    out property <color> err: dark ? #f87171 : #b91c1c;
+    out property <color> err-soft: dark ? #3d1d22 : #fee2e2;
+    out property <color> ok-soft: dark ? #153425 : #dcfce7;
+    out property <color> warn-soft: dark ? #382a13 : #fef3c7;
+
+    // Tamaños de fuente escalables solo en tipografía (Pequeño / Normal / Grande)
+    out property <length> fs-xs: 10.5px * text-scale;
+    out property <length> fs-sm: 11.5px * text-scale;
+    out property <length> fs-md: 12.5px * text-scale;
+    out property <length> fs-base: 13.5px * text-scale;
+    out property <length> fs-lg: 15px * text-scale;
+    out property <length> fs-xl: 19px * text-scale;
+
+    public pure function status-color(status: string) -> color {
+        if (status == "online" || status == "recovery") { return ok; }
+        if (status == "degraded" || status == "warning") { return warn; }
+        if (status == "offline" || status == "critical") { return err; }
+        return text-subtle;
+    }
+}
+
+export component FluentButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <length> btn-height: 32px;
+    in property <length> pad-x: 12px;
+    callback clicked();
+
+    height: root.btn-height;
+    min-width: label-text.preferred-width + root.pad-x * 2;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.primary ? Theme.accent
+        : (root.active ? Theme.accent : (root.danger ? Theme.err : Theme.border));
+    background: root.primary ? Theme.accent
+        : (root.active ? Theme.accent-soft
+            : (ta.has-hover ? Theme.surface-hover : Theme.surface));
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    label-text := Text {
+        text: root.label;
+        color: root.primary ? Theme.accent-contrast
+            : (root.danger ? Theme.err : (root.active ? Theme.accent : Theme.text));
+        font-size: Theme.fs-sm;
+        font-weight: root.primary || root.active ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component FluentCard inherits Rectangle {
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.surface;
+}
+
+export component FluentSliderRow inherits VerticalLayout {
+    in property <string> label;
+    in-out property <int> value: 50;
+    in property <int> min-val: 0;
+    in property <int> max-val: 100;
+    callback value-changed(int);
+
+    spacing: 5px;
+
+    HorizontalLayout {
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: Theme.fs-sm;
+            font-weight: 500;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.value + "%";
+            color: Theme.accent;
+            font-size: Theme.fs-sm;
+            font-weight: 700;
+        }
+    }
+
+    track := Rectangle {
+        height: 22px;
+        background: transparent;
+
+        // Pista base
+        Rectangle {
+            y: 9px;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.border-strong;
+            width: parent.width;
+        }
+
+        // Relleno de progreso
+        Rectangle {
+            y: 9px;
+            x: 0;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.accent;
+            width: parent.width * clamp((root.value - root.min-val) / max(1, root.max-val - root.min-val), 0, 1);
+        }
+
+        // Anillo Fluent
+        Rectangle {
+            y: 2px;
+            x: clamp(parent.width * ((root.value - root.min-val) / max(1, root.max-val - root.min-val)) - 9px, 0px, parent.width - 18px);
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            background: Theme.dark ? #2d3748 : #ffffff;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+
+            Rectangle {
+                x: 4px;
+                y: 4px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: Theme.accent;
+            }
+        }
+
+        slider-ta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(ev) => {
+                if (self.pressed) {
+                    root.update-from-x(self.mouse-x);
+                }
+            }
+            clicked => {
+                root.update-from-x(self.mouse-x);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        Text {
+            text: root.min-val + "%";
+            color: Theme.text-subtle;
+            font-size: Theme.fs-xs;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.max-val + "%";
+            color: Theme.text-subtle;
+            font-size: Theme.fs-xs;
+        }
+    }
+
+    function update-from-x(mx: length) {
+        root.value = Math.round(
+            root.min-val + clamp(mx / max(1px, track.width), 0, 1) * (root.max-val - root.min-val)
+        );
+        root.value-changed(root.value);
+    }
+}

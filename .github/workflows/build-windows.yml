@@ -1,0 +1,77 @@
+name: Compilar LagPing Windows (Rust + Slint)
+
+on:
+  push:
+    branches: ["main", "master"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build, Tests, Capturas e Instalador
+    runs-on: windows-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Rust (MSVC)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: x86_64-pc-windows-msvc
+          cache: true
+          cache-directories: |
+            native/target
+
+      - name: Configurar Python para generar lagping.ico
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generar icono Windows multi-resolución desde Eco de lag a ping
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          python -c "from PIL import Image; img = Image.open('native/assets/lagping_icon.jpg').convert('RGBA'); img.save('native/assets/lagping.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          Get-Item native/assets/lagping.ico | Select-Object Name, Length
+
+      - name: Ejecutar pruebas unitarias (cargo test)
+        run: cargo test --manifest-path native/Cargo.toml
+
+      - name: Compilar ejecutable release (lagping.exe)
+        run: cargo build --release --manifest-path native/Cargo.toml
+
+      - name: Generar 10 capturas PNG (5 vistas × oscuro y claro)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts/screenshots | Out-Null
+          & native/target/release/lagping.exe --snapshot artifacts/screenshots
+          Get-ChildItem artifacts/screenshots | Select-Object Name, Length
+
+      - name: Compilar instalador Windows (Inno Setup)
+        uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
+        with:
+          path: native/packaging/lagping.iss
+          options: /O+
+
+      - name: Subir instalador Windows (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: LagPing-Instalador-Windows
+          path: native/dist-installer/*.exe
+          if-no-files-found: error
+
+      - name: Subir ejecutable portátil (lagping.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: LagPing-Portatil-Windows
+          path: native/target/release/lagping.exe
+          if-no-files-found: error
+
+      - name: Subir capturas PNG de validación visual
+        uses: actions/upload-artifact@v4
+        with:
+          name: LagPing-Capturas-UI
+          path: artifacts/screenshots/*.png
+          if-no-files-found: error

@@ -1,0 +1,124 @@
+// Estructuras planas expuestas entre Rust y Slint
+
+export struct DeviceCardItem {
+    id: string,
+    name: string,
+    host: string,
+    type-label: string,
+    group-name: string,
+    status-key: string,
+    status-label: string,
+    diagnosis: string,
+    local-ms-text: string,
+    wan-ms-text: string,
+    supports-wan: bool,
+    loss-text: string,
+    jitter-text: string,
+    cpu-text: string,
+    uptime-text: string,
+    min-avg-max-local: string,
+    min-avg-max-wan: string,
+    model-text: string,
+    notes-text: string,
+    paused: bool,
+    spark-local-path: string,
+    spark-wan-path: string,
+}
+
+export struct GroupOptionItem {
+    id: string,
+    name: string,
+    device-count: int,
+}
+
+export struct CredProfileItem {
+    id: string,
+    name: string,
+    username: string,
+    used-by-text: string,
+    has-secret: bool,
+}
+
+export struct EventItem {
+    id: string,
+    device-id: string,
+    device-name: string,
+    severity-key: string,
+    severity-label: string,
+    title: string,
+    detail: string,
+    time-text: string,
+    read: bool,
+}
+
+export struct TopoNodeItem {
+    device-id: string,
+    name: string,
+    host: string,
+    type-label: string,
+    status-key: string,
+    local-ms-text: string,
+    wan-ms-text: string,
+    x: length,
+    y: length,
+}
+
+export struct TopoEdgeItem {
+    path-commands: string,
+    status-key: string,
+    label: string,
+    lx: length,
+    ly: length,
+}
+
+export struct TermLineItem {
+    kind: string,
+    text: string,
+}
+
+export struct KpiSummaryData {
+    total: int,
+    online: int,
+    degraded: int,
+    offline: int,
+    paused: int,
+    avg-local-text: string,
+    avg-wan-text: string,
+    unread-events: int,
+}
+
+export struct InspectorData {
+    visible: bool,
+    id: string,
+    name: string,
+    host: string,
+    type-label: string,
+    group-name: string,
+    parent-name: string,
+    protocol-label: string,
+    status-key: string,
+    status-label: string,
+    diagnosis: string,
+    local-ms-text: string,
+    wan-ms-text: string,
+    jitter-text: string,
+    loss-text: string,
+    cpu-text: string,
+    uptime-text: string,
+    stats-local: string,
+    stats-wan: string,
+    model-text: string,
+    firmware-text: string,
+    notes-text: string,
+    credential-text: string,
+    fault-mode: string,
+    paused: bool,
+    chart-local-path: string,
+    chart-wan-path: string,
+}
+
+export struct ToastItem {
+    severity-key: string,
+    title: string,
+    detail: string,
+}
