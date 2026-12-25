@@ -3184,6 +3184,7 @@ export component AppWindow inherits Window {
                     alignment: end;
 
                     for t in root.toasts : FluentToastCard {
+                        width: parent.width;
                         severity-key: t.severity-key;
                         title: t.title;
                         detail: t.detail;
