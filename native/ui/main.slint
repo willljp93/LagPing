@@ -206,7 +206,7 @@ component DeviceCard inherits Rectangle {
     callback open-inspector();
     callback open-terminal();
 
-    height: root.size-mode == "compact" ? 156px : (root.size-mode == "large" ? 210px : 182px);
+    height: root.size-mode == "compact" ? 156px : (root.size-mode == "large" ? 256px : 182px);
     border-radius: 8px;
     border-width: root.selected ? 1.5px : 1px;
     border-color: root.selected ? Theme.accent : (card-ta.has-hover ? Theme.border-strong : Theme.border);
@@ -301,6 +301,12 @@ component DeviceCard inherits Rectangle {
                     font-size: root.size-mode == "large" ? 17px * Theme.text-scale : 14.5px * Theme.text-scale;
                     font-weight: 700;
                 }
+                if (root.size-mode == "large") : Text {
+                    text: root.item.min-avg-max-local;
+                    color: Theme.text-subtle;
+                    font-family: "Consolas";
+                    font-size: 10px;
+                }
             }
             VerticalLayout {
                 spacing: 0px;
@@ -315,6 +321,12 @@ component DeviceCard inherits Rectangle {
                     color: root.item.supports-wan ? Theme.accent : Theme.text-subtle;
                     font-size: root.size-mode == "large" ? 17px * Theme.text-scale : 14.5px * Theme.text-scale;
                     font-weight: 700;
+                }
+                if (root.size-mode == "large" && root.item.supports-wan) : Text {
+                    text: root.item.min-avg-max-wan;
+                    color: Theme.text-subtle;
+                    font-family: "Consolas";
+                    font-size: 10px;
                 }
             }
             Rectangle { horizontal-stretch: 1; }
@@ -401,6 +413,25 @@ component DeviceCard inherits Rectangle {
                 stroke: Theme.ok;
                 stroke-width: 1.8px;
                 fill: transparent;
+            }
+        }
+
+        // Extras exclusivos de tarjeta Amplia
+        if (root.size-mode == "large") : VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: "CPU " + root.item.cpu-text + " · Uptime " + root.item.uptime-text
+                    + (root.item.model-text != "" ? (" · " + root.item.model-text) : "");
+                color: Theme.text-muted;
+                font-family: "Consolas";
+                font-size: Theme.fs-xs;
+                overflow: elide;
+            }
+            if (root.item.notes-text != "") : Text {
+                text: root.item.notes-text;
+                color: Theme.text-subtle;
+                font-size: Theme.fs-xs;
+                overflow: elide;
             }
         }
 
@@ -1381,7 +1412,14 @@ export component AppWindow inherits Window {
                                             }
                                             HorizontalLayout {
                                                 spacing: 5px;
-                                                VerticalLayout { alignment: center; Rectangle { width: 10px; height: 3px; border-radius: 2px; background: Theme.err; } }
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        Rectangle { width: 4px; height: 3px; border-radius: 1px; background: Theme.err; }
+                                                        Rectangle { width: 4px; height: 3px; border-radius: 1px; background: Theme.err; }
+                                                    }
+                                                }
                                                 Text { text: "Sin respuesta (discontinuo)"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; }
                                             }
                                         }
@@ -1435,13 +1473,13 @@ export component AppWindow inherits Window {
 
                                             // Nodos enriquecidos con icono SVG y estado
                                             for node in root.topo-nodes : Rectangle {
-                                                x: clamp((node.x / 960px) * parent.width - 84px, 8px, parent.width - 176px);
-                                                y: (node.y / 460px) * parent.height - 29px;
-                                                width: 168px;
-                                                height: 58px;
+                                                x: clamp((node.x / 960px) * parent.width - 95px, 8px, parent.width - 198px);
+                                                y: (node.y / 460px) * parent.height - 30px;
+                                                width: 190px;
+                                                height: 60px;
                                                 border-radius: 8px;
-                                                border-width: 1.5px;
-                                                border-color: node-ta.has-hover ? Theme.accent : Theme.status-color(node.status-key);
+                                                border-width: (root.inspector.visible && root.inspector.id == node.device-id) || node-ta.has-hover ? 2px : 1.5px;
+                                                border-color: (root.inspector.visible && root.inspector.id == node.device-id) || node-ta.has-hover ? Theme.accent : Theme.status-color(node.status-key);
                                                 background: Theme.surface;
 
                                                 node-ta := TouchArea {
@@ -1806,6 +1844,7 @@ export component AppWindow inherits Window {
                                                         horizontal-stretch: 1;
                                                         spacing: 2px;
                                                         HorizontalLayout {
+                                                            alignment: start;
                                                             spacing: 6px;
                                                             Text { text: ev.title; color: Theme.text; font-size: Theme.fs-sm; font-weight: 700; }
                                                             Text { text: "· " + ev.device-name; color: ev.device-id != "" ? Theme.accent : Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; }
@@ -1909,14 +1948,15 @@ export component AppWindow inherits Window {
                                                 spacing: 5px;
                                                 Text { text: "Color de acento"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
                                                 HorizontalLayout {
+                                                    alignment: start;
                                                     spacing: 6px;
-                                                    FluentButton { label: "Automático"; active: root.accent-preset == "auto"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("auto"); } }
-                                                    FluentButton { label: "Azul"; active: root.accent-preset == "windows_blue"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("windows_blue"); } }
-                                                    FluentButton { label: "Cobre"; active: root.accent-preset == "copper"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("copper"); } }
-                                                    FluentButton { label: "Esmeralda"; active: root.accent-preset == "emerald"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("emerald"); } }
-                                                    FluentButton { label: "Violeta"; active: root.accent-preset == "violet"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("violet"); } }
-                                                    FluentButton { label: "Turquesa"; active: root.accent-preset == "teal"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("teal"); } }
-                                                    FluentButton { label: "Coral"; active: root.accent-preset == "coral"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("coral"); } }
+                                                    FluentButton { label: "Automático"; has-swatch: true; swatch-color: Theme.accent; active: root.accent-preset == "auto"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("auto"); } }
+                                                    FluentButton { label: "Azul"; has-swatch: true; swatch-color: Theme.dark ? #60cdff : #0067c0; active: root.accent-preset == "windows_blue"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("windows_blue"); } }
+                                                    FluentButton { label: "Cobre"; has-swatch: true; swatch-color: Theme.dark ? #f08a42 : #c05a17; active: root.accent-preset == "copper"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("copper"); } }
+                                                    FluentButton { label: "Esmeralda"; has-swatch: true; swatch-color: Theme.dark ? #52d198 : #0f7b4f; active: root.accent-preset == "emerald"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("emerald"); } }
+                                                    FluentButton { label: "Violeta"; has-swatch: true; swatch-color: Theme.dark ? #b49df7 : #6b4cb5; active: root.accent-preset == "violet"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("violet"); } }
+                                                    FluentButton { label: "Turquesa"; has-swatch: true; swatch-color: Theme.dark ? #4cd3e0 : #007a87; active: root.accent-preset == "teal"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("teal"); } }
+                                                    FluentButton { label: "Coral"; has-swatch: true; swatch-color: Theme.dark ? #ff8e9b : #b83b4a; active: root.accent-preset == "coral"; btn-height: 28px; pad-x: 9px; clicked => { root.set-accent("coral"); } }
                                                 }
                                             }
 
@@ -1989,6 +2029,35 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
+
+                                            Rectangle {
+                                                height: 30px;
+                                                border-radius: 6px;
+                                                border-width: 1px;
+                                                border-color: Theme.border;
+                                                background: Theme.surface-alt;
+                                                HorizontalLayout {
+                                                    alignment: start;
+                                                    padding-left: 10px;
+                                                    padding-right: 10px;
+                                                    spacing: 6px;
+                                                    Text {
+                                                        text: "Vista previa:";
+                                                        color: Theme.text-muted;
+                                                        font-size: Theme.fs-xs;
+                                                        font-weight: 600;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    Text {
+                                                        text: "MikroTik Core CCR · 1.9 ms local · 31 ms internet";
+                                                        color: Theme.text;
+                                                        font-size: Theme.fs-sm;
+                                                        font-weight: 500;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
 
@@ -2042,6 +2111,7 @@ export component AppWindow inherits Window {
                                                         horizontal-stretch: 1;
                                                         spacing: 1px;
                                                         HorizontalLayout {
+                                                            alignment: start;
                                                             spacing: 6px;
                                                             Text { text: p.name; color: Theme.text; font-size: Theme.fs-sm; font-weight: 700; }
                                                             Text { text: "· @" + p.username; color: Theme.accent; font-size: Theme.fs-xs; vertical-alignment: center; }
@@ -3100,18 +3170,25 @@ export component AppWindow inherits Window {
             // =========================================================
             // TOASTS FLOTANTES (SE CIERRAN SOLOS Y TIENEN ESTILO FLUENT)
             // =========================================================
-            if (root.toasts.length > 0) : VerticalLayout {
-                x: parent.width - 332px;
-                y: parent.height - (root.toasts.length * 72px) - 14px;
-                width: 316px;
-                spacing: 8px;
-                alignment: end;
+            if (root.toasts.length > 0) : Rectangle {
+                x: root.inspector.visible ? max(16px, parent.width - 696px) : parent.width - 336px;
+                y: 16px;
+                width: 320px;
+                height: parent.height - 32px;
+                background: transparent;
 
-                for t in root.toasts : FluentToastCard {
-                    severity-key: t.severity-key;
-                    title: t.title;
-                    detail: t.detail;
-                    dismiss => { root.dismiss-toast(t.id); }
+                VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 8px;
+                    alignment: end;
+
+                    for t in root.toasts : FluentToastCard {
+                        severity-key: t.severity-key;
+                        title: t.title;
+                        detail: t.detail;
+                        dismiss => { root.dismiss-toast(t.id); }
+                    }
                 }
             }
         }

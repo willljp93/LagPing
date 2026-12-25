@@ -667,6 +667,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
             }
         })
         .collect();
+    let mut placed_labels: Vec<(f32, f32)> = Vec::new();
     let topo_edges: Vec<TopoEdgeItem> = topo
         .edges
         .into_iter()
@@ -681,13 +682,41 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                     e.x1, e.y1, e.x1, mid_y, e.x2, mid_y, e.x2, e.y2
                 )
             };
+
+            let eval_bezier = |t: f32| -> (f32, f32) {
+                let mt = 1.0 - t;
+                let lx = mt * mt * mt * e.x1
+                    + 3.0 * mt * mt * t * e.x1
+                    + 3.0 * mt * t * t * e.x2
+                    + t * t * t * e.x2;
+                let ly = mt * mt * mt * e.y1
+                    + 3.0 * mt * mt * t * mid_y
+                    + 3.0 * mt * t * t * mid_y
+                    + t * t * t * e.y2;
+                (lx, ly)
+            };
+
+            let candidates = [0.50_f32, 0.36, 0.64, 0.28, 0.72, 0.43, 0.57, 0.22, 0.78];
+            let mut chosen = eval_bezier(0.50);
+            for &t in &candidates {
+                let pt = eval_bezier(t);
+                let collides = placed_labels
+                    .iter()
+                    .any(|&(px, py)| (pt.0 - px).abs() < 60.0 && (pt.1 - py).abs() < 22.0);
+                if !collides {
+                    chosen = pt;
+                    break;
+                }
+            }
+            placed_labels.push(chosen);
+
             TopoEdgeItem {
                 path_commands: SharedString::from(cmd),
                 status_key: SharedString::from(status_key(e.status)),
                 offline,
                 label: SharedString::from(e.latency_label),
-                lx: (e.x1 + e.x2) / 2.0,
-                ly: mid_y,
+                lx: chosen.0,
+                ly: chosen.1,
             }
         })
         .collect();

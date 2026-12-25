@@ -1,0 +1,800 @@
+﻿2026-12-25T01:04:33.3030389Z Current runner version: '2.338.2'
+2026-12-25T01:04:33.3053432Z ##[group]Runner Image Provisioner
+2026-12-25T01:04:33.3054082Z Hosted Compute Agent
+2026-12-25T01:04:33.3054556Z Version: 20261207.648
+2026-12-25T01:04:33.3055022Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-25T01:04:33.3055577Z Build Date: 2026-12-07T12:11:09Z
+2026-12-25T01:04:33.3056096Z Worker ID: {dc711a59-0846-46eb-b594-28d3d25011ad}
+2026-12-25T01:04:33.3056635Z Region: westcentralus
+2026-12-25T01:04:33.3057083Z Cloud: Azure
+2026-12-25T01:04:33.3057507Z ##[endgroup]
+2026-12-25T01:04:33.3058556Z ##[group]Operating System
+2026-12-25T01:04:33.3059320Z Microsoft Windows Server 2025
+2026-12-25T01:04:33.3059832Z 10.0.26100
+2026-12-25T01:04:33.3060294Z Datacenter
+2026-12-25T01:04:33.3060705Z ##[endgroup]
+2026-12-25T01:04:33.3061092Z ##[group]Runner Image
+2026-12-25T01:04:33.3061827Z Image: windows-2025-vs2026
+2026-12-25T01:04:33.3062267Z Version: 20261213.340.1
+2026-12-25T01:04:33.3063435Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-25T01:04:33.3064640Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-25T01:04:33.3065407Z ##[endgroup]
+2026-12-25T01:04:33.3066343Z ##[group]GITHUB_TOKEN Permissions
+2026-12-25T01:04:33.3067868Z Contents: read
+2026-12-25T01:04:33.3068302Z Metadata: read
+2026-12-25T01:04:33.3068722Z Packages: read
+2026-12-25T01:04:33.3069113Z ##[endgroup]
+2026-12-25T01:04:33.3070793Z Secret source: Actions
+2026-12-25T01:04:33.3071545Z Cache mode: write
+2026-12-25T01:04:33.3072150Z Prepare workflow directory
+2026-12-25T01:04:33.3335877Z Prepare all required actions
+2026-12-25T01:04:33.3393653Z Getting action download info
+2026-12-25T01:04:33.7250586Z Download action repository 'actions/checkout@v6' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-25T01:04:33.8257179Z Download action repository 'actions-rust-lang/setup-rust-toolchain@v1' (SHA:166cdcfd11aee3cb47222f9ddb555ce30ddb9659)
+2026-12-25T01:04:33.9980323Z Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-12-25T01:04:34.3330380Z Download action repository 'actions/setup-python@v6' (SHA:ece7cb06caefa5fff74198d8649806c4678c61a1)
+2026-12-25T01:04:34.4553359Z Download action repository 'Minionguyjpro/Inno-Setup-Action@v1.2.2' (SHA:b8e8eb5936437c243592fda645c96dfc6488c275)
+2026-12-25T01:04:35.0628638Z Download action repository 'actions/upload-artifact@v6' (SHA:b7c566a772e6b6bfb58ed0dc250532a479d7789f)
+2026-12-25T01:04:35.3576821Z Getting action download info
+2026-12-25T01:04:35.5334361Z Download action repository 'Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4' (SHA:c19371144df3bb44fab255c43d04cbc2ab54d1c4)
+2026-12-25T01:04:35.9238407Z Complete job name: Build, Tests, Capturas e Instalador
+2026-12-25T01:04:36.0670456Z ##[group]Run actions/checkout@v6
+2026-12-25T01:04:36.0671401Z with:
+2026-12-25T01:04:36.0671615Z   repository: willljp93/LagPing
+2026-12-25T01:04:36.0673932Z   token: ***
+2026-12-25T01:04:36.0674133Z   ssh-strict: true
+2026-12-25T01:04:36.0674334Z   ssh-user: git
+2026-12-25T01:04:36.0674546Z   persist-credentials: true
+2026-12-25T01:04:36.0674766Z   clean: true
+2026-12-25T01:04:36.0674967Z   sparse-checkout-cone-mode: true
+2026-12-25T01:04:36.0675195Z   fetch-depth: 1
+2026-12-25T01:04:36.0675385Z   fetch-tags: false
+2026-12-25T01:04:36.0675573Z   show-progress: true
+2026-12-25T01:04:36.0675768Z   lfs: false
+2026-12-25T01:04:36.0675938Z   submodules: false
+2026-12-25T01:04:36.0676131Z   set-safe-directory: true
+2026-12-25T01:04:36.0676359Z   allow-unsafe-pr-checkout: false
+2026-12-25T01:04:36.0676753Z ##[endgroup]
+2026-12-25T01:04:36.3295686Z Syncing repository: willljp93/LagPing
+2026-12-25T01:04:36.3297442Z ##[group]Getting Git version info
+2026-12-25T01:04:36.3298007Z Working directory is 'D:\a\LagPing\LagPing'
+2026-12-25T01:04:36.4586049Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-25T01:04:39.2134294Z git version 2.56.1.windows.2
+2026-12-25T01:04:39.2177050Z ##[endgroup]
+2026-12-25T01:04:39.2195335Z Temporarily overriding HOME='D:\a\_temp\2149b24b-b3ed-4d09-ba7e-842b155d29b8' before making global git config changes
+2026-12-25T01:04:39.2196246Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T01:04:39.2204529Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\LagPing\LagPing
+2026-12-25T01:04:39.3451146Z Deleting the contents of 'D:\a\LagPing\LagPing'
+2026-12-25T01:04:39.3456180Z ##[group]Determining repository object format
+2026-12-25T01:04:39.3458499Z ##[endgroup]
+2026-12-25T01:04:39.3458949Z ##[group]Initializing the repository
+2026-12-25T01:04:39.3466487Z [command]"C:\Program Files\Git\bin\git.exe" init D:\a\LagPing\LagPing
+2026-12-25T01:04:39.4250348Z Initialized empty Git repository in D:/a/LagPing/LagPing/.git/
+2026-12-25T01:04:39.4297833Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/willljp93/LagPing
+2026-12-25T01:04:39.8090885Z ##[endgroup]
+2026-12-25T01:04:39.8091420Z ##[group]Disabling automatic garbage collection
+2026-12-25T01:04:39.8102438Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-25T01:04:39.8885245Z ##[endgroup]
+2026-12-25T01:04:39.8885596Z ##[group]Setting up auth
+2026-12-25T01:04:39.8886277Z Removing SSH command configuration
+2026-12-25T01:04:39.8899968Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T01:04:39.9219869Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-25T01:04:41.2672568Z Removing HTTP extra header
+2026-12-25T01:04:41.2684382Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T01:04:41.2981515Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-25T01:04:41.7242627Z Removing includeIf entries pointing to credentials config files
+2026-12-25T01:04:41.7251903Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T01:04:41.7545773Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-25T01:04:42.2805072Z [command]"C:\Program Files\Git\bin\git.exe" config --file D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-25T01:04:42.3106009Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/LagPing/LagPing/.git.path D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:04:42.3405970Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:04:42.3716648Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:04:42.4031899Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:04:42.4364669Z ##[endgroup]
+2026-12-25T01:04:42.4365132Z ##[group]Fetching the repository
+2026-12-25T01:04:42.4366225Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +1e12e4fba290eacfea0099e98495a6fde9c3f66d:refs/remotes/origin/main
+2026-12-25T01:04:44.1602948Z From https://github.com/willljp93/LagPing
+2026-12-25T01:04:44.1603512Z  * [new ref]         1e12e4fba290eacfea0099e98495a6fde9c3f66d -> origin/main
+2026-12-25T01:04:44.1649622Z [command]"C:\Program Files\Git\bin\git.exe" branch --list --remote origin/main
+2026-12-25T01:04:44.2217224Z   origin/main
+2026-12-25T01:04:44.2257844Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse refs/remotes/origin/main
+2026-12-25T01:04:44.2618988Z 1e12e4fba290eacfea0099e98495a6fde9c3f66d
+2026-12-25T01:04:44.2654540Z ##[endgroup]
+2026-12-25T01:04:44.2655013Z ##[group]Determining the checkout info
+2026-12-25T01:04:44.2657070Z ##[endgroup]
+2026-12-25T01:04:44.2668982Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-25T01:04:44.3083442Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-25T01:04:44.3415152Z ##[group]Checking out the ref
+2026-12-25T01:04:44.3425531Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force -B main refs/remotes/origin/main
+2026-12-25T01:04:44.4681746Z Switched to a new branch 'main'
+2026-12-25T01:04:44.4701856Z branch 'main' set up to track 'origin/main'.
+2026-12-25T01:04:44.4746303Z ##[endgroup]
+2026-12-25T01:04:44.5134337Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-25T01:04:44.5406118Z 1e12e4fba290eacfea0099e98495a6fde9c3f66d
+2026-12-25T01:04:44.5928176Z ##[group]Run actions-rust-lang/setup-rust-toolchain@v1
+2026-12-25T01:04:44.5928479Z with:
+2026-12-25T01:04:44.5928632Z   toolchain: stable
+2026-12-25T01:04:44.5928805Z   target: x86_64-pc-windows-msvc
+2026-12-25T01:04:44.5928986Z   cache: false
+2026-12-25T01:04:44.5929139Z   cache-on-failure: true
+2026-12-25T01:04:44.5929305Z   cache-bin: true
+2026-12-25T01:04:44.5929463Z   cache-provider: github
+2026-12-25T01:04:44.5929624Z   cache-all-crates: false
+2026-12-25T01:04:44.5929804Z   cache-workspace-crates: false
+2026-12-25T01:04:44.5930001Z   cache-save-if: true
+2026-12-25T01:04:44.5930158Z   cache-targets: true
+2026-12-25T01:04:44.5930306Z   matcher: true
+2026-12-25T01:04:44.5930442Z   override: true
+2026-12-25T01:04:44.5930588Z ##[endgroup]
+2026-12-25T01:04:44.5980108Z ##[start-action display=Unbork mac;id=__actions-rust-lang_setup-rust-toolchain.__run]
+2026-12-25T01:04:44.5994217Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-25T01:04:44.6022048Z ##[start-action display=Run : construct rustup command line;id=__actions-rust-lang_setup-rust-toolchain.flags]
+2026-12-25T01:04:44.6155941Z ##[group]Run : construct rustup command line
+2026-12-25T01:04:44.6156245Z [36;1m: construct rustup command line[0m
+2026-12-25T01:04:44.6156620Z [36;1mecho "targets=$(for t in ${_srt_targets//,/ }; do echo -n ' --target' $t; done)" >> $GITHUB_OUTPUT[0m
+2026-12-25T01:04:44.6157129Z [36;1mecho "components=$(for c in ${_srt_components//,/ }; do echo -n ' --component' $c; done)" >> $GITHUB_OUTPUT[0m
+2026-12-25T01:04:44.6157523Z [36;1mecho "downgrade=" >> $GITHUB_OUTPUT[0m
+2026-12-25T01:04:44.6174668Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-25T01:04:44.6175460Z env:
+2026-12-25T01:04:44.6175626Z   _srt_targets: x86_64-pc-windows-msvc
+2026-12-25T01:04:44.6175822Z   _srt_components: 
+2026-12-25T01:04:44.6175975Z ##[endgroup]
+2026-12-25T01:04:44.7794692Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.flags;outcome=success;conclusion=success;duration_ms=177]
+2026-12-25T01:04:44.7799611Z ##[start-action display=Setting Environment Variables;id=__actions-rust-lang_setup-rust-toolchain.__run_2]
+2026-12-25T01:04:44.7905564Z ##[group]Run if [[ ! -v CARGO_INCREMENTAL ]]; then
+2026-12-25T01:04:44.7905859Z [36;1mif [[ ! -v CARGO_INCREMENTAL ]]; then[0m
+2026-12-25T01:04:44.7906102Z [36;1m  echo "CARGO_INCREMENTAL=0" >> $GITHUB_ENV[0m
+2026-12-25T01:04:44.7906313Z [36;1mfi[0m
+2026-12-25T01:04:44.7906644Z [36;1mif [[ ! -v CARGO_PROFILE_DEV_DEBUG ]]; then[0m
+2026-12-25T01:04:44.7906893Z [36;1m  echo "CARGO_PROFILE_DEV_DEBUG=0" >> $GITHUB_ENV[0m
+2026-12-25T01:04:44.7907108Z [36;1mfi[0m
+2026-12-25T01:04:44.7907266Z [36;1mif [[ ! -v CARGO_TERM_COLOR ]]; then[0m
+2026-12-25T01:04:44.7907501Z [36;1m  echo "CARGO_TERM_COLOR=always" >> $GITHUB_ENV[0m
+2026-12-25T01:04:44.7907707Z [36;1mfi[0m
+2026-12-25T01:04:44.7907864Z [36;1mif [[ ! -v RUST_BACKTRACE ]]; then[0m
+2026-12-25T01:04:44.7908094Z [36;1m  echo "RUST_BACKTRACE=short" >> $GITHUB_ENV[0m
+2026-12-25T01:04:44.7908297Z [36;1mfi[0m
+2026-12-25T01:04:44.7908480Z [36;1mif [[ ( ! -v RUSTFLAGS ) && $_srt_NEW_RUSTFLAGS != "" ]]; then[0m
+2026-12-25T01:04:44.7908765Z [36;1m  echo "RUSTFLAGS=$_srt_NEW_RUSTFLAGS" >> $GITHUB_ENV[0m
+2026-12-25T01:04:44.7908987Z [36;1mfi[0m
+2026-12-25T01:04:44.7909151Z [36;1m# Enable faster sparse index on nightly[0m
+2026-12-25T01:04:44.7909420Z [36;1m# The value is ignored on stable and causes no problems[0m
+2026-12-25T01:04:44.7909814Z [36;1m# https://internals.rust-lang.org/t/call-for-testing-cargo-sparse-registry/16862[0m
+2026-12-25T01:04:44.7910189Z [36;1mif [[ ! -v CARGO_UNSTABLE_SPARSE_REGISTRY ]]; then[0m
+2026-12-25T01:04:44.7910474Z [36;1m  echo "CARGO_UNSTABLE_SPARSE_REGISTRY=true" >> $GITHUB_ENV[0m
+2026-12-25T01:04:44.7910782Z [36;1mfi[0m
+2026-12-25T01:04:44.7912329Z [36;1mif [[ ! -v CARGO_REGISTRIES_CRATES_IO_PROTOCOL ]]; then[0m
+2026-12-25T01:04:44.7912683Z [36;1m  echo "CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse" >> $GITHUB_ENV[0m
+2026-12-25T01:04:44.7912952Z [36;1mfi[0m
+2026-12-25T01:04:44.7923007Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-25T01:04:44.7923302Z env:
+2026-12-25T01:04:44.7923446Z   _srt_NEW_RUSTFLAGS: 
+2026-12-25T01:04:44.7923606Z ##[endgroup]
+2026-12-25T01:04:44.8258084Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=45]
+2026-12-25T01:04:44.8260368Z ##[start-action display=Install Rust Problem Matcher;id=__actions-rust-lang_setup-rust-toolchain.__run_3]
+2026-12-25T01:04:44.8371027Z ##[group]Run echo "::add-matcher::D:\a\_actions\actions-rust-lang\setup-rust-toolchain\v1/rust.json"
+2026-12-25T01:04:44.8371529Z [36;1mecho "::add-matcher::D:\a\_actions\actions-rust-lang\setup-rust-toolchain\v1/rust.json"[0m
+2026-12-25T01:04:44.8382097Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-25T01:04:44.8382390Z env:
+2026-12-25T01:04:44.8382535Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:04:44.8382711Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:04:44.8382891Z   CARGO_TERM_COLOR: always
+2026-12-25T01:04:44.8383062Z   RUST_BACKTRACE: short
+2026-12-25T01:04:44.8383235Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:04:44.8383457Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:04:44.8383666Z ##[endgroup]
+2026-12-25T01:04:44.8707972Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_3;outcome=success;conclusion=success;duration_ms=44]
+2026-12-25T01:04:44.8711197Z ##[start-action display=Install rustup, if needed;id=__actions-rust-lang_setup-rust-toolchain.__run_4]
+2026-12-25T01:04:44.8815880Z ##[group]Run if ! command -v rustup &> /dev/null ; then
+2026-12-25T01:04:44.8816194Z [36;1mif ! command -v rustup &> /dev/null ; then[0m
+2026-12-25T01:04:44.8816823Z [36;1m  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused -fsSL "https://sh.rustup.rs" | sh -s -- --default-toolchain none -y[0m
+2026-12-25T01:04:44.8817341Z [36;1m[0m
+2026-12-25T01:04:44.8817585Z [36;1m  # Resolve the correct CARGO_HOME path depending on OS[0m
+2026-12-25T01:04:44.8817844Z [36;1m  if [[ "$RUNNER_OS" == "Windows" ]]; then[0m
+2026-12-25T01:04:44.8818151Z [36;1m    echo "${CARGO_HOME:-$USERPROFILE/.cargo}/bin" | sed 's|/|\\|g' >> $GITHUB_PATH[0m
+2026-12-25T01:04:44.8818442Z [36;1m  else[0m
+2026-12-25T01:04:44.8818637Z [36;1m    echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> $GITHUB_PATH[0m
+2026-12-25T01:04:44.8819034Z [36;1m  fi[0m
+2026-12-25T01:04:44.8819172Z [36;1mfi[0m
+2026-12-25T01:04:44.8830290Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-25T01:04:44.8830585Z env:
+2026-12-25T01:04:44.8830726Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:04:44.8830896Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:04:44.8831071Z   CARGO_TERM_COLOR: always
+2026-12-25T01:04:44.8831241Z   RUST_BACKTRACE: short
+2026-12-25T01:04:44.8831421Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:04:44.8831648Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:04:44.8831852Z   RUNNER_OS: Windows
+2026-12-25T01:04:44.8832004Z ##[endgroup]
+2026-12-25T01:04:44.9279912Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=56]
+2026-12-25T01:04:44.9285359Z ##[start-action display=rustup toolchain install stable;id=__actions-rust-lang_setup-rust-toolchain.__run_5]
+2026-12-25T01:04:44.9397940Z ##[group]Run # Check if value is set
+2026-12-25T01:04:44.9398204Z [36;1m# Check if value is set[0m
+2026-12-25T01:04:44.9398417Z [36;1mif [[ -n "$_srt_rust_src_dir" ]][0m
+2026-12-25T01:04:44.9398797Z [36;1mthen[0m
+2026-12-25T01:04:44.9398979Z [36;1m  # If value is set the directory must exist[0m
+2026-12-25T01:04:44.9399217Z [36;1m  if [[ -d "$_srt_rust_src_dir" ]][0m
+2026-12-25T01:04:44.9399411Z [36;1m  then[0m
+2026-12-25T01:04:44.9400292Z [36;1m    cd "$_srt_rust_src_dir"[0m
+2026-12-25T01:04:44.9400483Z [36;1m  else[0m
+2026-12-25T01:04:44.9400717Z [36;1m    echo "'rust-src-dir' does not point to an existing directory" >&2[0m
+2026-12-25T01:04:44.9401063Z [36;1m    echo "The value of 'rust-src-dir' is: ${_srt_rust_src_dir}" >&2[0m
+2026-12-25T01:04:44.9401327Z [36;1m    exit 1[0m
+2026-12-25T01:04:44.9401471Z [36;1m  fi[0m
+2026-12-25T01:04:44.9401605Z [36;1mfi[0m
+2026-12-25T01:04:44.9401859Z [36;1mif [[ -z "$_srt_toolchain" && ( -f "rust-toolchain" || -f "rust-toolchain.toml") ]][0m
+2026-12-25T01:04:44.9402158Z [36;1mthen[0m
+2026-12-25T01:04:44.9402341Z [36;1m  # Install the toolchain as specified in the file[0m
+2026-12-25T01:04:44.9402651Z [36;1m  # rustup show is the old way that implicitly installed a toolchain[0m
+2026-12-25T01:04:44.9402969Z [36;1m  # rustup toolchain install is the new explicit way[0m
+2026-12-25T01:04:44.9403341Z [36;1m  # https://github.com/rust-lang/rustup/issues/3635#issuecomment-2343511297[0m
+2026-12-25T01:04:44.9403708Z [36;1m  rustup show active-toolchain || rustup toolchain install[0m
+2026-12-25T01:04:44.9403978Z [36;1m  if [[ -n $_srt_components ]]; then[0m
+2026-12-25T01:04:44.9404228Z [36;1m    rustup component add ${_srt_components//,/ }[0m
+2026-12-25T01:04:44.9404446Z [36;1m  fi[0m
+2026-12-25T01:04:44.9404601Z [36;1m  if [[ -n $_srt_targets ]]; then[0m
+2026-12-25T01:04:44.9404823Z [36;1m    rustup target add ${_srt_targets//,/ }[0m
+2026-12-25T01:04:44.9405024Z [36;1m  fi[0m
+2026-12-25T01:04:44.9405167Z [36;1melse[0m
+2026-12-25T01:04:44.9405322Z [36;1m  if [[ -z "$_srt_toolchain" ]][0m
+2026-12-25T01:04:44.9405508Z [36;1m  then[0m
+2026-12-25T01:04:44.9405657Z [36;1m    _srt_toolchain=stable[0m
+2026-12-25T01:04:44.9405833Z [36;1m  fi[0m
+2026-12-25T01:04:44.9406177Z [36;1m  rustup toolchain install ${_srt_toolchain//,/ }  --target x86_64-pc-windows-msvc --profile minimal --no-self-update[0m
+2026-12-25T01:04:44.9406581Z [36;1m  # Take the last element from the list[0m
+2026-12-25T01:04:44.9406812Z [36;1m  if [[ "$_srt_override" == "true" ]][0m
+2026-12-25T01:04:44.9407005Z [36;1m  then[0m
+2026-12-25T01:04:44.9407187Z [36;1m    rustup override set ${_srt_toolchain//*,/ }[0m
+2026-12-25T01:04:44.9407409Z [36;1m  fi[0m
+2026-12-25T01:04:44.9407543Z [36;1mfi[0m
+2026-12-25T01:04:44.9418055Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-25T01:04:44.9418381Z env:
+2026-12-25T01:04:44.9418536Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:04:44.9419452Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:04:44.9419636Z   CARGO_TERM_COLOR: always
+2026-12-25T01:04:44.9419806Z   RUST_BACKTRACE: short
+2026-12-25T01:04:44.9419987Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:04:44.9420220Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:04:44.9420437Z   _srt_toolchain: stable
+2026-12-25T01:04:44.9420617Z   _srt_targets: x86_64-pc-windows-msvc
+2026-12-25T01:04:44.9420807Z   _srt_components: 
+2026-12-25T01:04:44.9420968Z   _srt_override: true
+2026-12-25T01:04:44.9421119Z   _srt_rust_src_dir: 
+2026-12-25T01:04:44.9421267Z ##[endgroup]
+2026-12-25T01:04:49.3801774Z info: syncing channel updates for stable-x86_64-pc-windows-msvc
+2026-12-25T01:04:49.9744786Z info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+2026-12-25T01:04:50.0018238Z info: removing previous version of component rustfmt
+2026-12-25T01:04:50.0270814Z info: removing previous version of component clippy
+2026-12-25T01:04:50.0414943Z info: removing previous version of component rust-std for target x86_64-pc-windows-gnu
+2026-12-25T01:04:50.2261869Z info: removing previous version of component rust-std for target i686-pc-windows-msvc
+2026-12-25T01:04:50.3467506Z info: removing previous version of component cargo
+2026-12-25T01:04:50.4128101Z info: removing previous version of component rust-std
+2026-12-25T01:04:50.4869279Z info: removing previous version of component rustc
+2026-12-25T01:04:50.5730946Z info: downloading 7 components
+2026-12-25T01:05:04.3535251Z 
+2026-12-25T01:05:04.3838642Z   stable-x86_64-pc-windows-msvc updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+2026-12-25T01:05:04.3839154Z 
+2026-12-25T01:05:04.4129420Z info: override toolchain for D:\a\LagPing\LagPing set to stable-x86_64-pc-windows-msvc
+2026-12-25T01:05:04.4389689Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=19510]
+2026-12-25T01:05:04.4392598Z ##[start-action display=Print installed versions;id=__actions-rust-lang_setup-rust-toolchain.versions]
+2026-12-25T01:05:04.4503992Z ##[group]Run echo "rustc-version=$(rustc --version)" >> $GITHUB_OUTPUT
+2026-12-25T01:05:04.4504377Z [36;1mecho "rustc-version=$(rustc --version)" >> $GITHUB_OUTPUT[0m
+2026-12-25T01:05:04.4504646Z [36;1mrustc --version --verbose[0m
+2026-12-25T01:05:04.4504889Z [36;1mecho "cargo-version=$(cargo --version)" >> $GITHUB_OUTPUT[0m
+2026-12-25T01:05:04.4505158Z [36;1mcargo --version --verbose[0m
+2026-12-25T01:05:04.4505406Z [36;1mecho "rustup-version=$(rustup --version)" >> $GITHUB_OUTPUT[0m
+2026-12-25T01:05:04.4505669Z [36;1mrustup --version[0m
+2026-12-25T01:05:04.4505842Z [36;1m[0m
+2026-12-25T01:05:04.4506186Z [36;1m_srt_DATE=$(rustc --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')[0m
+2026-12-25T01:05:04.4506653Z [36;1m_srt_HASH=$(rustc --version --verbose | sed -ne 's/^commit-hash: //p')[0m
+2026-12-25T01:05:04.4507040Z [36;1mecho "cachekey=$(echo $_srt_DATE$_srt_HASH | head -c12)" >> $GITHUB_OUTPUT[0m
+2026-12-25T01:05:04.4518565Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-25T01:05:04.4518865Z env:
+2026-12-25T01:05:04.4519016Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:05:04.4519187Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:05:04.4519367Z   CARGO_TERM_COLOR: always
+2026-12-25T01:05:04.4519534Z   RUST_BACKTRACE: short
+2026-12-25T01:05:04.4519721Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:05:04.4519938Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:05:04.4520147Z ##[endgroup]
+2026-12-25T01:05:05.0994553Z rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-25T01:05:05.0994847Z binary: rustc
+2026-12-25T01:05:05.0995062Z commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-25T01:05:05.0995307Z commit-date: 2026-12-22
+2026-12-25T01:05:05.0995494Z host: x86_64-pc-windows-msvc
+2026-12-25T01:05:05.0995848Z release: 1.101.0
+2026-12-25T01:05:05.0997716Z LLVM version: 23.1.8
+2026-12-25T01:05:05.9433228Z cargo 1.101.0 (6b5fa4792 2026-12-16)
+2026-12-25T01:05:05.9433514Z release: 1.101.0
+2026-12-25T01:05:05.9433733Z commit-hash: 6b5fa4792519f6f5da5af5cc67d7f00ae8170532
+2026-12-25T01:05:05.9433987Z commit-date: 2026-12-16
+2026-12-25T01:05:05.9434177Z host: x86_64-pc-windows-msvc
+2026-12-25T01:05:05.9434373Z libgit2: 1.9.6 (sys:0.21.0 vendored)
+2026-12-25T01:05:05.9434667Z libcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)
+2026-12-25T01:05:05.9435003Z os: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]
+2026-12-25T01:05:05.9730065Z info: This is the version for the rustup toolchain manager, not the rustc compiler.
+2026-12-25T01:05:05.9918752Z info: the currently active `rustc` version is `rustc 1.101.0 (4fe83d837 2026-12-22)`
+2026-12-25T01:05:06.0278095Z info: This is the version for the rustup toolchain manager, not the rustc compiler.
+2026-12-25T01:05:06.0278682Z rustup 1.29.3 (edbc831ce 2026-11-02)
+2026-12-25T01:05:06.0492581Z info: the currently active `rustc` version is `rustc 1.101.0 (4fe83d837 2026-12-22)`
+2026-12-25T01:05:06.2452536Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.versions;outcome=success;conclusion=success;duration_ms=1805]
+2026-12-25T01:05:06.2454790Z ##[start-action display=Downgrade registry access protocol when needed;id=__actions-rust-lang_setup-rust-toolchain.__run_6]
+2026-12-25T01:05:06.2574716Z ##[group]Run # Not all versions support setting CARGO_REGISTRIES_CRATES_IO_PROTOCOL
+2026-12-25T01:05:06.2575431Z [36;1m# Not all versions support setting CARGO_REGISTRIES_CRATES_IO_PROTOCOL[0m
+2026-12-25T01:05:06.2576078Z [36;1m# On versions 1.66, 1.67, and 1.68.0-nightly the value "sparse" is still unstable.[0m
+2026-12-25T01:05:06.2577072Z [36;1m# https://github.com/dtolnay/rust-toolchain/pull/69#discussion_r1107268108[0m
+2026-12-25T01:05:06.2577763Z [36;1m# If we detect an incompatible value, set it to "git" which is always supported.[0m
+2026-12-25T01:05:06.2578690Z [36;1mif [[ "rustc 1.101.0 (4fe83d837 2026-12-22)" =~ ^rustc\ (1\.6[67]\.|1\.68\.0-nightly) && "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL}" == "sparse" ]]; then[0m
+2026-12-25T01:05:06.2579506Z [36;1m  echo "Downgrade cargo registry protocol to git"[0m
+2026-12-25T01:05:06.2580007Z [36;1m  echo "CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git" >> $GITHUB_ENV[0m
+2026-12-25T01:05:06.2580438Z [36;1mfi[0m
+2026-12-25T01:05:06.2598800Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-25T01:05:06.2599278Z env:
+2026-12-25T01:05:06.2599489Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:05:06.2599752Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:05:06.2600021Z   CARGO_TERM_COLOR: always
+2026-12-25T01:05:06.2600291Z   RUST_BACKTRACE: short
+2026-12-25T01:05:06.2600557Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:05:06.2600898Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:05:06.2601235Z ##[endgroup]
+2026-12-25T01:05:06.2963149Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=50]
+2026-12-25T01:05:06.2965481Z ##[start-action display=Setup Rust Caching;id=__actions-rust-lang_setup-rust-toolchain.__Swatinem_rust-cache]
+2026-12-25T01:05:06.2969272Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__Swatinem_rust-cache;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-25T01:05:06.3132025Z ##[group]Run Swatinem/rust-cache@v2
+2026-12-25T01:05:06.3132296Z with:
+2026-12-25T01:05:06.3132474Z   workspaces: native -> target
+2026-12-25T01:05:06.3132689Z   cache-on-failure: true
+2026-12-25T01:05:06.3132879Z   prefix-key: v0-rust
+2026-12-25T01:05:06.3133058Z   add-job-id-key: true
+2026-12-25T01:05:06.3133255Z   add-rust-environment-hash-key: true
+2026-12-25T01:05:06.3133477Z   cache-targets: true
+2026-12-25T01:05:06.3133659Z   cache-all-crates: false
+2026-12-25T01:05:06.3133859Z   cache-workspace-crates: false
+2026-12-25T01:05:06.3134374Z   save-if: true
+2026-12-25T01:05:06.3134538Z   cache-provider: github
+2026-12-25T01:05:06.3134931Z   cache-bin: true
+2026-12-25T01:05:06.3135097Z   lookup-only: false
+2026-12-25T01:05:06.3135267Z   cmd-format: {0}
+2026-12-25T01:05:06.3135425Z env:
+2026-12-25T01:05:06.3135571Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:05:06.3135755Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:05:06.3135949Z   CARGO_TERM_COLOR: always
+2026-12-25T01:05:06.3136162Z   RUST_BACKTRACE: short
+2026-12-25T01:05:06.3136364Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:05:06.3136616Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:05:06.3136846Z ##[endgroup]
+2026-12-25T01:05:06.8300931Z ##[group]Cache Configuration
+2026-12-25T01:05:06.8301358Z Cache Provider:
+2026-12-25T01:05:06.8301590Z     github
+2026-12-25T01:05:06.8301788Z Workspaces:
+2026-12-25T01:05:06.8301998Z     D:\a\LagPing\LagPing\native
+2026-12-25T01:05:06.8302256Z Cache Paths:
+2026-12-25T01:05:06.8302474Z     C:\Users\runneradmin\.cargo\bin
+2026-12-25T01:05:06.8302790Z     C:\Users\runneradmin\.cargo\.crates.toml
+2026-12-25T01:05:06.8303157Z     C:\Users\runneradmin\.cargo\.crates2.json
+2026-12-25T01:05:06.8303448Z     C:\Users\runneradmin\.cargo\registry
+2026-12-25T01:05:06.8303716Z     C:\Users\runneradmin\.cargo\git
+2026-12-25T01:05:06.8303993Z     D:\a\LagPing\LagPing\native\target
+2026-12-25T01:05:06.8304307Z Restore Key:
+2026-12-25T01:05:06.8304601Z     v0-rust-build-windows-Windows_NT-x64-dd712715
+2026-12-25T01:05:06.8304930Z Cache Key:
+2026-12-25T01:05:06.8305216Z     v0-rust-build-windows-Windows_NT-x64-dd712715-6c378f71
+2026-12-25T01:05:06.8306014Z .. Prefix:
+2026-12-25T01:05:06.8306421Z   - v0-rust-build-windows-Windows_NT-x64
+2026-12-25T01:05:06.8306743Z .. Environment considered:
+2026-12-25T01:05:06.8307000Z   - Rust Versions:
+2026-12-25T01:05:06.8307357Z     - 1.101.0 x86_64-pc-windows-msvc 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-25T01:05:06.8307778Z   - CARGO_INCREMENTAL
+2026-12-25T01:05:06.8308023Z   - CARGO_PROFILE_DEV_DEBUG
+2026-12-25T01:05:06.8308277Z   - CARGO_REGISTRIES_CRATES_IO_PROTOCOL
+2026-12-25T01:05:06.8308484Z   - CARGO_TERM_COLOR
+2026-12-25T01:05:06.8308651Z   - CARGO_UNSTABLE_SPARSE_REGISTRY
+2026-12-25T01:05:06.8308839Z   - RUST_BACKTRACE
+2026-12-25T01:05:06.8308990Z .. Lockfiles considered:
+2026-12-25T01:05:06.8309235Z   - D:\a\LagPing\LagPing\native\Cargo.toml
+2026-12-25T01:05:06.8309710Z ##[endgroup]
+2026-12-25T01:05:06.8309807Z 
+2026-12-25T01:05:06.8309875Z ... Restoring cache ...
+2026-12-25T01:05:07.1036661Z Cache hit for: v0-rust-build-windows-Windows_NT-x64-dd712715-6c378f71
+2026-12-25T01:05:08.2866790Z Received 130023424 of 891212789 (14.6%), 123.5 MBs/sec
+2026-12-25T01:05:09.2960914Z Received 260046848 of 891212789 (29.2%), 123.2 MBs/sec
+2026-12-25T01:05:10.2983885Z Received 373293056 of 891212789 (41.9%), 118.1 MBs/sec
+2026-12-25T01:05:11.3047433Z Received 532676608 of 891212789 (59.8%), 126.3 MBs/sec
+2026-12-25T01:05:12.6409257Z Received 671088640 of 891212789 (75.3%), 119.5 MBs/sec
+2026-12-25T01:05:13.6412903Z Received 805306368 of 891212789 (90.4%), 120.8 MBs/sec
+2026-12-25T01:05:14.2259935Z Received 891212789 of 891212789 (100.0%), 122.5 MBs/sec
+2026-12-25T01:05:14.2260376Z Cache Size: ~850 MB (891212789 B)
+2026-12-25T01:05:14.2321855Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf D:/a/_temp/45211f73-08aa-4a61-8a89-84397aec5549/cache.tzst -P -C D:/a/LagPing/LagPing --force-local --use-compress-program "zstd -d"
+2026-12-25T01:05:30.3895002Z Cache restored successfully
+2026-12-25T01:05:30.4290517Z Restored from cache key "v0-rust-build-windows-Windows_NT-x64-dd712715-6c378f71" full match: true.
+2026-12-25T01:05:30.4581615Z ##[group]Run actions/setup-python@v6
+2026-12-25T01:05:30.4581883Z with:
+2026-12-25T01:05:30.4582043Z   python-version: 3.12
+2026-12-25T01:05:30.4582478Z   check-latest: false
+2026-12-25T01:05:30.4584629Z   token: ***
+2026-12-25T01:05:30.4584802Z   update-environment: true
+2026-12-25T01:05:30.4584998Z   allow-prereleases: false
+2026-12-25T01:05:30.4585174Z   freethreaded: false
+2026-12-25T01:05:30.4585541Z env:
+2026-12-25T01:05:30.4585682Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:05:30.4585852Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:05:30.4586044Z   CARGO_TERM_COLOR: always
+2026-12-25T01:05:30.4586212Z   RUST_BACKTRACE: short
+2026-12-25T01:05:30.4586392Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:05:30.4586620Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:05:30.4586848Z   CACHE_ON_FAILURE: true
+2026-12-25T01:05:30.4587021Z ##[endgroup]
+2026-12-25T01:05:30.5897766Z ##[group]Installed versions
+2026-12-25T01:05:30.9709247Z Successfully set up CPython (3.12.10)
+2026-12-25T01:05:30.9710130Z ##[endgroup]
+2026-12-25T01:05:30.9937975Z ##[group]Run python -m pip install --quiet pillow
+2026-12-25T01:05:30.9938353Z [36;1mpython -m pip install --quiet pillow[0m
+2026-12-25T01:05:30.9938993Z [36;1mpython -c "from PIL import Image; img = Image.open('native/assets/lagping_icon.jpg').convert('RGBA'); img.save('native/assets/lagping.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"[0m
+2026-12-25T01:05:30.9939706Z [36;1mGet-Item native/assets/lagping.ico | Select-Object Name, Length[0m
+2026-12-25T01:05:31.0456858Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-25T01:05:31.0457149Z env:
+2026-12-25T01:05:31.0457306Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:05:31.0457475Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:05:31.0457666Z   CARGO_TERM_COLOR: always
+2026-12-25T01:05:31.0457843Z   RUST_BACKTRACE: short
+2026-12-25T01:05:31.0458020Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:05:31.0458238Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:05:31.0458503Z   CACHE_ON_FAILURE: true
+2026-12-25T01:05:31.0458735Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:31.0459444Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:05:31.0459844Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:31.0460164Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:31.0460464Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:31.0460702Z ##[endgroup]
+2026-12-25T01:05:37.2169078Z 
+2026-12-25T01:05:37.2216769Z [32;1mName       [0m[32;1m Length[0m
+2026-12-25T01:05:37.2217292Z [32;1m----       [0m [32;1m------[0m
+2026-12-25T01:05:37.2217609Z lagping.ico 102841
+2026-12-25T01:05:37.2218392Z 
+2026-12-25T01:05:37.2749636Z ##[group]Run cargo test --manifest-path native/Cargo.toml
+2026-12-25T01:05:37.2750051Z [36;1mcargo test --manifest-path native/Cargo.toml[0m
+2026-12-25T01:05:37.2807541Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-25T01:05:37.2807829Z env:
+2026-12-25T01:05:37.2807986Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:05:37.2808214Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:05:37.2808546Z   CARGO_TERM_COLOR: always
+2026-12-25T01:05:37.2808755Z   RUST_BACKTRACE: short
+2026-12-25T01:05:37.2808944Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:05:37.2809192Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:05:37.2809412Z   CACHE_ON_FAILURE: true
+2026-12-25T01:05:37.2809659Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:37.2810014Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:05:37.2810409Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:37.2810740Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:37.2811046Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:05:37.2811298Z ##[endgroup]
+2026-12-25T01:05:37.5697251Z [1m[92m    Updating[0m crates.io index
+2026-12-25T01:05:38.7721652Z [1m[92m     Locking[0m 620 packages to highest compatible versions
+2026-12-25T01:05:38.9046882Z [1m[92m      Adding[0m rfd v0.15.4 [1m[93m(available: v0.18.0)[0m
+2026-12-25T01:05:38.9602203Z [1m[92m      Adding[0m toml v0.8.2 [1m[93m(available: v0.8.23)[0m
+2026-12-25T01:05:38.9605342Z [1m[92m      Adding[0m toml_datetime v0.6.3 [1m[93m(available: v0.6.11)[0m
+2026-12-25T01:05:38.9622140Z [1m[92m      Adding[0m toml_edit v0.20.2 [1m[93m(available: v0.20.7)[0m
+2026-12-25T01:05:38.9663356Z [1m[92m      Adding[0m tray-icon v0.19.3 [1m[93m(available: v0.29.0)[0m
+2026-12-25T01:05:39.0192285Z [1m[92m      Adding[0m windows-sys v0.59.0 [1m[93m(available: v0.101.0)[0m
+2026-12-25T01:05:55.9763692Z [1m[92m   Compiling[0m lagping v0.1.0 (D:\a\LagPing\LagPing\native)
+2026-12-25T01:06:28.2397157Z [1m[92m    Finished[0m `test` profile [unoptimized] target(s) in 50.71s
+2026-12-25T01:06:28.3508475Z [1m[92m     Running[0m unittests src\main.rs (native\target\debug\build\lagping/c2a820cf7eb5d8ed\out\lagping-c2a820cf7eb5d8ed.exe)
+2026-12-25T01:06:28.3599221Z 
+2026-12-25T01:06:28.3599568Z running 13 tests
+2026-12-25T01:06:28.3605339Z test backend::tests::accent_with_system_rgb_computes_contrast ... ok
+2026-12-25T01:06:28.3607327Z test backend::tests::group_batch_pause_and_profile_assign ... ok
+2026-12-25T01:06:28.3610697Z test backend::tests::fault_mode_and_recovery_generate_events ... ok
+2026-12-25T01:06:28.3611649Z test backend::tests::filter_by_search_and_group ... ok
+2026-12-25T01:06:28.3612321Z test backend::tests::initial_state_matches_demo_seed ... ok
+2026-12-25T01:06:28.3613161Z test backend::tests::rename_group_and_update_profile_preserves_secret ... ok
+2026-12-25T01:06:28.3614355Z test backend::tests::loss_bars_and_dashed_bezier_and_toast_prune ... ok
+2026-12-25T01:06:28.3615346Z test backend::tests::summary_counts_and_unread_events ... ok
+2026-12-25T01:06:28.3618190Z test backend::tests::sparkline_path_commands_valid ... ok
+2026-12-25T01:06:28.3619708Z test backend::tests::terminal_commands_respond_cleanly ... ok
+2026-12-25T01:06:28.3620378Z test backend::tests::topology_layout_has_edges_and_levels ... ok
+2026-12-25T01:06:28.3621596Z test win_platform::tests::dwm_color_parsers_extract_rgb ... ok
+2026-12-25T01:06:28.3648813Z test backend::tests::passwords_never_exported_in_json ... ok
+2026-12-25T01:06:28.3649128Z 
+2026-12-25T01:06:28.3649336Z test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+2026-12-25T01:06:28.3649593Z 
+2026-12-25T01:06:28.4638600Z ##[group]Run cargo build --release --manifest-path native/Cargo.toml
+2026-12-25T01:06:28.4639043Z [36;1mcargo build --release --manifest-path native/Cargo.toml[0m
+2026-12-25T01:06:28.4700169Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-25T01:06:28.4700441Z env:
+2026-12-25T01:06:28.4700590Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:06:28.4700757Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:06:28.4700949Z   CARGO_TERM_COLOR: always
+2026-12-25T01:06:28.4701119Z   RUST_BACKTRACE: short
+2026-12-25T01:06:28.4701293Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:06:28.4701513Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:06:28.4701729Z   CACHE_ON_FAILURE: true
+2026-12-25T01:06:28.4701987Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:06:28.4702337Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:06:28.4702709Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:06:28.4703016Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:06:28.4703330Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:06:28.4703577Z ##[endgroup]
+2026-12-25T01:06:29.1229060Z [1m[92m   Compiling[0m bitflags v2.13.2
+2026-12-25T01:06:29.1620130Z [1m[92m   Compiling[0m i-slint-backend-winit v1.19.1
+2026-12-25T01:06:29.1620827Z [1m[92m   Compiling[0m thiserror v1.0.69
+2026-12-25T01:06:29.1627062Z [1m[92m   Compiling[0m i-slint-backend-selector v1.19.1
+2026-12-25T01:06:29.4303711Z [1m[92m   Compiling[0m harfrust v0.12.0
+2026-12-25T01:06:29.4494836Z [1m[92m   Compiling[0m png v0.18.1
+2026-12-25T01:06:29.7769617Z [1m[92m   Compiling[0m pulldown-cmark v0.13.6
+2026-12-25T01:06:29.9085228Z [1m[92m   Compiling[0m winit v0.30.13
+2026-12-25T01:06:31.7345157Z [1m[92m   Compiling[0m tiny-skia v0.12.0
+2026-12-25T01:06:33.3010965Z [1m[92m   Compiling[0m usvg v0.49.0
+2026-12-25T01:06:34.3621729Z [1m[92m   Compiling[0m parley_engine v0.12.0
+2026-12-25T01:06:36.0846984Z [1m[92m   Compiling[0m resvg v0.49.0
+2026-12-25T01:06:36.8454774Z [1m[92m   Compiling[0m i-slint-common v1.19.1
+2026-12-25T01:06:38.7483448Z [1m[92m   Compiling[0m parley v0.12.0
+2026-12-25T01:06:39.7497950Z [1m[92m   Compiling[0m image v0.25.10
+2026-12-25T01:06:40.6425580Z [1m[92m   Compiling[0m glutin v0.32.3
+2026-12-25T01:06:42.3420733Z [1m[92m   Compiling[0m femtovg v0.28.0
+2026-12-25T01:06:42.5816857Z [1m[92m   Compiling[0m i-slint-core v1.19.1
+2026-12-25T01:06:44.8304525Z [1m[92m   Compiling[0m keyboard-types v0.8.3
+2026-12-25T01:06:45.6451407Z [1m[92m   Compiling[0m muda v0.21.2
+2026-12-25T01:06:48.5534663Z [1m[92m   Compiling[0m glutin-winit v0.5.0
+2026-12-25T01:06:48.7741915Z [1m[92m   Compiling[0m accesskit_winit v0.34.3
+2026-12-25T01:06:49.0087378Z [1m[92m   Compiling[0m windows-sys v0.59.0
+2026-12-25T01:06:49.1998872Z [1m[92m   Compiling[0m thiserror-impl v1.0.69
+2026-12-25T01:06:50.6644400Z [1m[92m   Compiling[0m keyboard-types v0.7.0
+2026-12-25T01:06:52.7094530Z [1m[92m   Compiling[0m i-slint-renderer-software v1.19.1
+2026-12-25T01:06:54.7609856Z [1m[92m   Compiling[0m i-slint-renderer-femtovg v1.19.1
+2026-12-25T01:06:55.4617665Z [1m[92m   Compiling[0m rfd v0.15.4
+2026-12-25T01:06:56.8289329Z [1m[92m   Compiling[0m lagping v0.1.0 (D:\a\LagPing\LagPing\native)
+2026-12-25T01:06:59.5143987Z [1m[92m   Compiling[0m muda v0.15.3
+2026-12-25T01:07:01.3824957Z [1m[92m   Compiling[0m slint v1.19.1
+2026-12-25T01:07:01.8783758Z [1m[92m   Compiling[0m tray-icon v0.19.3
+2026-12-25T01:09:18.8556866Z [1m[92m    Finished[0m `release` profile [optimized] target(s) in 2m 50s
+2026-12-25T01:09:18.9994550Z ##[group]Run New-Item -ItemType Directory -Force -Path artifacts/screenshots | Out-Null
+2026-12-25T01:09:18.9995194Z [36;1mNew-Item -ItemType Directory -Force -Path artifacts/screenshots | Out-Null[0m
+2026-12-25T01:09:18.9995723Z [36;1m& native/target/release/lagping.exe --snapshot artifacts/screenshots[0m
+2026-12-25T01:09:18.9996185Z [36;1mGet-ChildItem artifacts/screenshots | Select-Object Name, Length[0m
+2026-12-25T01:09:19.0056673Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-25T01:09:19.0057012Z env:
+2026-12-25T01:09:19.0057208Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:09:19.0057467Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:09:19.0057709Z   CARGO_TERM_COLOR: always
+2026-12-25T01:09:19.0057945Z   RUST_BACKTRACE: short
+2026-12-25T01:09:19.0058191Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:09:19.0058507Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:09:19.0058787Z   CACHE_ON_FAILURE: true
+2026-12-25T01:09:19.0059159Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:19.0059600Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:09:19.0059956Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:19.0060290Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:19.0060659Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:19.0060965Z ##[endgroup]
+2026-12-25T01:09:20.1407740Z Captura generada: artifacts/screenshots\01_dashboard_oscuro.png
+2026-12-25T01:09:20.1627060Z Captura generada: artifacts/screenshots\01_dashboard_claro.png
+2026-12-25T01:09:20.1831300Z Captura generada: artifacts/screenshots\02_topologia_oscuro.png
+2026-12-25T01:09:20.2015869Z Captura generada: artifacts/screenshots\02_topologia_claro.png
+2026-12-25T01:09:20.3151832Z Captura generada: artifacts/screenshots\03_terminal_oscuro.png
+2026-12-25T01:09:20.3280313Z Captura generada: artifacts/screenshots\03_terminal_claro.png
+2026-12-25T01:09:20.3442557Z Captura generada: artifacts/screenshots\04_eventos_oscuro.png
+2026-12-25T01:09:20.3586993Z Captura generada: artifacts/screenshots\04_eventos_claro.png
+2026-12-25T01:09:20.3784210Z Captura generada: artifacts/screenshots\05_ajustes_oscuro.png
+2026-12-25T01:09:20.3946602Z Captura generada: artifacts/screenshots\05_ajustes_claro.png
+2026-12-25T01:09:20.4257856Z Captura generada: artifacts/screenshots\06_modal_equipo_oscuro.png
+2026-12-25T01:09:20.4553245Z Captura generada: artifacts/screenshots\06_modal_equipo_claro.png
+2026-12-25T01:09:20.4902307Z Captura generada: artifacts/screenshots\07_inspector_toast_oscuro.png
+2026-12-25T01:09:20.5191544Z Captura generada: artifacts/screenshots\07_inspector_toast_claro.png
+2026-12-25T01:09:20.5932379Z ##[group]Run Minionguyjpro/Inno-Setup-Action@v1.2.2
+2026-12-25T01:09:20.5932760Z with:
+2026-12-25T01:09:20.5933017Z   path: native/packaging/lagping.iss
+2026-12-25T01:09:20.5933286Z   options: /O+
+2026-12-25T01:09:20.5933491Z env:
+2026-12-25T01:09:20.5933681Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:09:20.5933929Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:09:20.5934173Z   CARGO_TERM_COLOR: always
+2026-12-25T01:09:20.5934398Z   RUST_BACKTRACE: short
+2026-12-25T01:09:20.5934635Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:09:20.5934941Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:09:20.5935223Z   CACHE_ON_FAILURE: true
+2026-12-25T01:09:20.5935529Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:20.5935897Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:09:20.5936245Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:20.5936587Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:20.5936948Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:20.5937239Z ##[endgroup]
+2026-12-25T01:09:27.5776158Z Inno Setup 6 Command-Line Compiler
+2026-12-25T01:09:27.5777062Z Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+2026-12-25T01:09:27.5778187Z Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
+2026-12-25T01:09:27.5780221Z Portions Copyright (C) 2001-2004 Alex Yackimoff. All rights reserved.
+2026-12-25T01:09:27.5780910Z https://www.innosetup.com
+2026-12-25T01:09:27.5781203Z 
+2026-12-25T01:09:27.5781462Z Compiler engine version: Inno Setup 6.7.1
+2026-12-25T01:09:27.5782882Z Non-commercial use only
+2026-12-25T01:09:27.5897921Z 
+2026-12-25T01:09:27.6062965Z Preprocessing
+2026-12-25T01:09:27.6066214Z    Reading file: C:\Program Files (x86)\Inno Setup 6\ISPPBuiltins.iss
+2026-12-25T01:09:27.6070970Z Parsing [Setup] section, line 10
+2026-12-25T01:09:27.6133419Z Parsing [Setup] section, line 11
+2026-12-25T01:09:27.6135859Z Parsing [Setup] section, line 12
+2026-12-25T01:09:27.6137683Z Parsing [Setup] section, line 13
+2026-12-25T01:09:27.6140142Z Parsing [Setup] section, line 14
+2026-12-25T01:09:27.6152628Z Parsing [Setup] section, line 15
+2026-12-25T01:09:27.6199571Z Parsing [Setup] section, line 16
+2026-12-25T01:09:27.6213383Z Parsing [Setup] section, line 17
+2026-12-25T01:09:27.6214134Z Parsing [Setup] section, line 18
+2026-12-25T01:09:27.6214663Z Parsing [Setup] section, line 19
+2026-12-25T01:09:27.6215176Z Parsing [Setup] section, line 20
+2026-12-25T01:09:27.6215667Z Parsing [Setup] section, line 21
+2026-12-25T01:09:27.6216170Z Parsing [Setup] section, line 22
+2026-12-25T01:09:27.6216692Z Parsing [Setup] section, line 23
+2026-12-25T01:09:27.6217172Z Parsing [Setup] section, line 24
+2026-12-25T01:09:27.6217770Z Creating output directory: D:\a\LagPing\LagPing\native\dist-installer
+2026-12-25T01:09:27.6218430Z Reading file (WizardImageFile)
+2026-12-25T01:09:27.6218953Z Reading file (WizardSmallImageFile)
+2026-12-25T01:09:27.6219809Z Preparing Setup program executable
+2026-12-25T01:09:27.6220324Z    Verification successful
+2026-12-25T01:09:27.6221103Z    Updating icons (Setup.e32)
+2026-12-25T01:09:27.6221889Z    Updating version info (Setup.e32)
+2026-12-25T01:09:27.6222380Z Determining language code pages
+2026-12-25T01:09:27.6222798Z Parsing [Languages] section, line 27
+2026-12-25T01:09:27.6223403Z    Reading file: C:\Program Files (x86)\Inno Setup 6\Languages\Spanish.isl
+2026-12-25T01:09:27.6224381Z    Messages in script file
+2026-12-25T01:09:27.6225032Z Reading default messages from Default.isl
+2026-12-25T01:09:27.6225908Z Parsing [Languages] section, line 27
+2026-12-25T01:09:27.6226593Z    Reading file: C:\Program Files (x86)\Inno Setup 6\Languages\Spanish.isl
+2026-12-25T01:09:27.6227324Z Parsing [LangOptions], [Messages], and [CustomMessages] sections
+2026-12-25T01:09:27.6227940Z    Messages in script file
+2026-12-25T01:09:27.6230938Z Reading [Code] section
+2026-12-25T01:09:27.6231565Z Parsing [Tasks] section, line 30
+2026-12-25T01:09:27.6232248Z Parsing [Icons] section, line 36
+2026-12-25T01:09:27.6232697Z Parsing [Icons] section, line 37
+2026-12-25T01:09:27.6233214Z Parsing [Run] section, line 40
+2026-12-25T01:09:27.6233688Z Parsing [Files] section, line 33
+2026-12-25T01:09:27.6234189Z Creating setup files
+2026-12-25T01:09:27.6234632Z    Verification successful
+2026-12-25T01:09:27.6235055Z    Updating icons (Setup.exe)
+2026-12-25T01:09:27.6235744Z    Compressing: D:\a\LagPing\LagPing\native\packaging\..\target\release\lagping.exe
+2026-12-25T01:09:27.6236450Z    Compressing Setup program executable
+2026-12-25T01:09:27.6236961Z    Updating version info (Setup.exe)
+2026-12-25T01:09:27.6237702Z    Updating manifest (Setup.exe)
+2026-12-25T01:09:27.6237972Z 
+2026-12-25T01:09:27.6237989Z 
+2026-12-25T01:09:27.6238296Z Successful compile (5.656 sec). Resulting Setup program filename is:
+2026-12-25T01:09:27.6238990Z D:\a\LagPing\LagPing\native\dist-installer\LagPing-Setup-0.1.0.exe
+2026-12-25T01:09:27.6239354Z 
+2026-12-25T01:09:27.6500798Z ##[group]Run actions/upload-artifact@v6
+2026-12-25T01:09:27.6501210Z with:
+2026-12-25T01:09:27.6501466Z   name: LagPing-Instalador-Windows
+2026-12-25T01:09:27.6501807Z   path: native/dist-installer/*.exe
+2026-12-25T01:09:27.6502140Z   if-no-files-found: error
+2026-12-25T01:09:27.6502426Z   compression-level: 6
+2026-12-25T01:09:27.6502685Z   overwrite: false
+2026-12-25T01:09:27.6502922Z   include-hidden-files: false
+2026-12-25T01:09:27.6503195Z env:
+2026-12-25T01:09:27.6503401Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:09:27.6503654Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:09:27.6503932Z   CARGO_TERM_COLOR: always
+2026-12-25T01:09:27.6504203Z   RUST_BACKTRACE: short
+2026-12-25T01:09:27.6504480Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:09:27.6504835Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:09:27.6505182Z   CACHE_ON_FAILURE: true
+2026-12-25T01:09:27.6505569Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:27.6506175Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:09:27.6506738Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:27.6507241Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:27.6507738Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:27.6508144Z ##[endgroup]
+2026-12-25T01:09:27.8151810Z With the provided path, there will be 1 file uploaded
+2026-12-25T01:09:27.8156955Z Artifact name is valid!
+2026-12-25T01:09:27.8158190Z Root directory input is valid!
+2026-12-25T01:09:28.1437199Z Beginning upload of artifact content to blob storage
+2026-12-25T01:09:29.2848732Z Uploaded bytes 8388608
+2026-12-25T01:09:29.3754988Z Uploaded bytes 9084366
+2026-12-25T01:09:29.4353924Z Finished uploading artifact content to blob storage!
+2026-12-25T01:09:29.4355010Z SHA256 digest of uploaded artifact zip is 0d068959f78ae73398a28d6a27eb33d145e8b028bd27be22efe6827dd43b9660
+2026-12-25T01:09:29.4355998Z Finalizing artifact upload
+2026-12-25T01:09:29.8634832Z Artifact LagPing-Instalador-Windows.zip successfully finalized. Artifact ID 17814590802
+2026-12-25T01:09:29.8635946Z Artifact LagPing-Instalador-Windows has been successfully uploaded! Final size is 9084366 bytes. Artifact ID is 17814590802
+2026-12-25T01:09:29.8641554Z Artifact download URL: https://github.com/willljp93/LagPing/actions/runs/51698762760/artifacts/17814590802
+2026-12-25T01:09:29.8927494Z ##[group]Run actions/upload-artifact@v6
+2026-12-25T01:09:29.8927854Z with:
+2026-12-25T01:09:29.8928109Z   name: LagPing-Portatil-Windows
+2026-12-25T01:09:29.8928377Z   path: native/target/release/lagping.exe
+2026-12-25T01:09:29.8928648Z   if-no-files-found: error
+2026-12-25T01:09:29.8928911Z   compression-level: 6
+2026-12-25T01:09:29.8929131Z   overwrite: false
+2026-12-25T01:09:29.8929355Z   include-hidden-files: false
+2026-12-25T01:09:29.8929701Z env:
+2026-12-25T01:09:29.8929907Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:09:29.8930160Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:09:29.8930525Z   CARGO_TERM_COLOR: always
+2026-12-25T01:09:29.8930816Z   RUST_BACKTRACE: short
+2026-12-25T01:09:29.8931070Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:09:29.8931361Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:09:29.8931636Z   CACHE_ON_FAILURE: true
+2026-12-25T01:09:29.8931948Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:29.8932396Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:09:29.8932803Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:29.8933186Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:29.8933538Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:29.8933834Z ##[endgroup]
+2026-12-25T01:09:30.0810767Z With the provided path, there will be 1 file uploaded
+2026-12-25T01:09:30.0814503Z Artifact name is valid!
+2026-12-25T01:09:30.0816091Z Root directory input is valid!
+2026-12-25T01:09:30.3956574Z Beginning upload of artifact content to blob storage
+2026-12-25T01:09:32.2440201Z Uploaded bytes 8388608
+2026-12-25T01:09:32.4108560Z Uploaded bytes 11535892
+2026-12-25T01:09:32.4674533Z Finished uploading artifact content to blob storage!
+2026-12-25T01:09:32.4675700Z SHA256 digest of uploaded artifact zip is a3e01ad7d9d21efc88c4aba513f3aa297cbb37d88dbca3c8ec4d18c3c142deab
+2026-12-25T01:09:32.4677694Z Finalizing artifact upload
+2026-12-25T01:09:32.9104528Z Artifact LagPing-Portatil-Windows.zip successfully finalized. Artifact ID 17813663087
+2026-12-25T01:09:32.9105260Z Artifact LagPing-Portatil-Windows has been successfully uploaded! Final size is 11535892 bytes. Artifact ID is 17813663087
+2026-12-25T01:09:32.9111921Z Artifact download URL: https://github.com/willljp93/LagPing/actions/runs/51698762760/artifacts/17813663087
+2026-12-25T01:09:32.9376372Z ##[group]Run actions/upload-artifact@v6
+2026-12-25T01:09:32.9376677Z with:
+2026-12-25T01:09:32.9376853Z   name: LagPing-Capturas-UI
+2026-12-25T01:09:32.9377088Z   path: artifacts/screenshots/*.png
+2026-12-25T01:09:32.9377302Z   if-no-files-found: error
+2026-12-25T01:09:32.9377502Z   compression-level: 6
+2026-12-25T01:09:32.9377679Z   overwrite: false
+2026-12-25T01:09:32.9377866Z   include-hidden-files: false
+2026-12-25T01:09:32.9378051Z env:
+2026-12-25T01:09:32.9378203Z   CARGO_INCREMENTAL: 0
+2026-12-25T01:09:32.9378369Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-25T01:09:32.9378562Z   CARGO_TERM_COLOR: always
+2026-12-25T01:09:32.9378737Z   RUST_BACKTRACE: short
+2026-12-25T01:09:32.9378930Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-25T01:09:32.9379157Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-25T01:09:32.9379383Z   CACHE_ON_FAILURE: true
+2026-12-25T01:09:32.9379623Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:32.9380144Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-25T01:09:32.9380517Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:32.9381036Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:32.9381349Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-25T01:09:32.9381756Z ##[endgroup]
+2026-12-25T01:09:33.1016616Z With the provided path, there will be 14 files uploaded
+2026-12-25T01:09:33.1020696Z Artifact name is valid!
+2026-12-25T01:09:33.1021831Z Root directory input is valid!
+2026-12-25T01:09:33.3888610Z Beginning upload of artifact content to blob storage
+2026-12-25T01:09:34.0140041Z Uploaded bytes 2234374
+2026-12-25T01:09:34.0671184Z Finished uploading artifact content to blob storage!
+2026-12-25T01:09:34.0671825Z SHA256 digest of uploaded artifact zip is f5c829eb044dac9bd86f58080d10a54ca21e4768c83dff99bfb668d588dcaaf3
+2026-12-25T01:09:34.0673783Z Finalizing artifact upload
+2026-12-25T01:09:34.4704145Z Artifact LagPing-Capturas-UI.zip successfully finalized. Artifact ID 17814920057
+2026-12-25T01:09:34.4705263Z Artifact LagPing-Capturas-UI has been successfully uploaded! Final size is 2234374 bytes. Artifact ID is 17814920057
+2026-12-25T01:09:34.4711910Z Artifact download URL: https://github.com/willljp93/LagPing/actions/runs/51698762760/artifacts/17814920057
+2026-12-25T01:09:34.5003869Z Post job cleanup.
+2026-12-25T01:09:34.6467113Z Post job cleanup.
+2026-12-25T01:09:34.7727849Z Cache up-to-date.
+2026-12-25T01:09:34.8069002Z Post job cleanup.
+2026-12-25T01:09:34.8207210Z Post job cleanup.
+2026-12-25T01:09:34.9548299Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-25T01:09:34.9813168Z git version 2.56.1.windows.2
+2026-12-25T01:09:34.9863572Z Temporarily overriding HOME='D:\a\_temp\b260b2bb-db22-4df3-a732-34eb36c641d7' before making global git config changes
+2026-12-25T01:09:34.9864196Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T01:09:34.9872188Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\LagPing\LagPing
+2026-12-25T01:09:35.0167224Z Removing SSH command configuration
+2026-12-25T01:09:35.0177534Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T01:09:35.0583800Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-25T01:09:35.5178333Z Removing HTTP extra header
+2026-12-25T01:09:35.5187342Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T01:09:35.5485657Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-25T01:09:35.9949748Z Removing includeIf entries pointing to credentials config files
+2026-12-25T01:09:35.9960175Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T01:09:36.0221714Z includeif.gitdir:D:/a/LagPing/LagPing/.git.path
+2026-12-25T01:09:36.0222725Z includeif.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path
+2026-12-25T01:09:36.0223193Z includeif.gitdir:/github/workspace/.git.path
+2026-12-25T01:09:36.0223540Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T01:09:36.0254406Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/LagPing/LagPing/.git.path
+2026-12-25T01:09:36.0509340Z D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.0545480Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/LagPing/LagPing/.git.path D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.0829488Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path
+2026-12-25T01:09:36.1080745Z D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.1113329Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.1468321Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-25T01:09:36.1742869Z /github/runner_temp/git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.1776000Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.2062041Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T01:09:36.2316063Z /github/runner_temp/git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.2347729Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config
+2026-12-25T01:09:36.2635959Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-25T01:09:36.7260077Z Removing credentials config 'D:\a\_temp\git-credentials-c3f27fed-09c6-491a-9726-89915da8c65a.config'
+2026-12-25T01:09:36.7438711Z Cleaning up orphan processes
+2026-12-25T01:09:36.7602220Z Terminate orphan process: pid (5872) (vctip)
+2026-12-25T01:09:36.8037807Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: Minionguyjpro/Inno-Setup-Action@v1.2.2. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
