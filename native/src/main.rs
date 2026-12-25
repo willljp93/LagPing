@@ -2236,10 +2236,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         r.state = imported;
                         r.selected_device_id = None;
                         r.secrets = backend::SessionSecrets::default();
+                        let dev_count = r.state.devices.len();
                         r.push_toast(
                             EventSeverity::Recovery,
                             "Respaldo JSON importado".into(),
-                            format!("{} equipos cargados (vuelve a ingresar claves si aplica).", r.state.devices.len()),
+                            format!("{} equipos cargados (vuelve a ingresar claves si aplica).", dev_count),
                         );
                         backend::save_state(&r.state);
                     }

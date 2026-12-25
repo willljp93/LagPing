@@ -1,7 +1,5 @@
 use std::path::PathBuf;
 
-use crate::models::WindowMaterial;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
     ShowWindow,

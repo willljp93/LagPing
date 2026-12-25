@@ -13,7 +13,7 @@ jobs:
 
     steps:
       - name: Clonar repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Configurar Rust (MSVC)
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -30,7 +30,7 @@ jobs:
           cache-on-failure: true
 
       - name: Configurar Python para generar lagping.ico
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -61,21 +61,21 @@ jobs:
           options: /O+
 
       - name: Subir instalador Windows (.exe)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LagPing-Instalador-Windows
           path: native/dist-installer/*.exe
           if-no-files-found: error
 
       - name: Subir ejecutable portátil (lagping.exe)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LagPing-Portatil-Windows
           path: native/target/release/lagping.exe
           if-no-files-found: error
 
       - name: Subir capturas PNG de validación visual
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LagPing-Capturas-UI
           path: artifacts/screenshots/*.png
