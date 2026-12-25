@@ -16,6 +16,9 @@ use crate::models::{
 
 pub const APP_BRAND_NAME: &str = "LagPing";
 pub const SCHEMA_VERSION: u32 = 2;
+pub const INTERNET_TARGET_OPTIONS: &[&str] = &["1.1.1.1", "8.8.8.8", "9.9.9.9", "208.67.222.222"];
+#[allow(dead_code)]
+pub const POLL_INTERVAL_OPTIONS: &[u32] = &[2, 5, 10, 15, 30];
 const MAX_HISTORY_SAMPLES: usize = 36;
 const MAX_EVENTS: usize = 160;
 
@@ -116,6 +119,32 @@ pub fn format_ms(v: Option<f64>) -> String {
     }
 }
 
+pub fn format_clock_time(ts_ms: i64) -> String {
+    let total_sec = (ts_ms / 1000).rem_euclid(86_400);
+    let h = total_sec / 3600;
+    let m = (total_sec % 3600) / 60;
+    let s = total_sec % 60;
+    format!("{:02}:{:02}:{:02}", h, m, s)
+}
+
+/// Fecha/hora compacta UTC (DD/MM HH:MM) sin dependencias externas de calendario.
+pub fn format_date_time(ts_ms: i64) -> String {
+    let days = (ts_ms / 1000).div_euclid(86_400);
+    // Algoritmo civil_from_days (Howard Hinnant)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let total_sec = (ts_ms / 1000).rem_euclid(86_400);
+    let hh = total_sec / 3600;
+    let mm = (total_sec % 3600) / 60;
+    format!("{:02}/{:02} {:02}:{:02}", d, m, hh, mm)
+}
+
 pub fn format_relative_time(ts: i64, ref_now: i64) -> String {
     let diff_sec = ((ref_now - ts).max(0)) / 1000;
     if diff_sec < 60 {
@@ -125,6 +154,12 @@ pub fn format_relative_time(ts: i64, ref_now: i64) -> String {
     } else {
         format!("hace {} h", diff_sec / 3600)
     }
+}
+
+pub fn prune_expired_toasts(toasts: &mut Vec<crate::models::ToastMessage>, now: i64) -> bool {
+    let before = toasts.len();
+    toasts.retain(|t| t.expires_at_ms > now);
+    toasts.len() != before
 }
 
 // -----------------------------------------------------------------------------
@@ -252,50 +287,114 @@ pub fn effective_card_columns(opt: CardColumnsOption, area_width_px: f32) -> usi
     }
 }
 
-pub fn resolve_accent(preset: AccentPresetId, theme: ThemeMode) -> ResolvedAccent {
+fn rgb_to_hex(r: u8, g: u8, b: u8) -> String {
+    format!("#{:02x}{:02x}{:02x}", r, g, b)
+}
+
+fn mix_rgb(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> (u8, u8, u8) {
+    let t = t.clamp(0.0, 1.0);
+    let ch = |x: u8, y: u8| -> u8 { ((x as f32) * (1.0 - t) + (y as f32) * t).round().clamp(0.0, 255.0) as u8 };
+    (ch(a.0, b.0), ch(a.1, b.1), ch(a.2, b.2))
+}
+
+fn relative_luminance(rgb: (u8, u8, u8)) -> f32 {
+    let lin = |c: u8| -> f32 {
+        let s = c as f32 / 255.0;
+        if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * lin(rgb.0) + 0.7152 * lin(rgb.1) + 0.0722 * lin(rgb.2)
+}
+
+fn contrast_hex_for(rgb: (u8, u8, u8)) -> String {
+    if relative_luminance(rgb) > 0.42 {
+        "#11161d".to_string()
+    } else {
+        "#ffffff".to_string()
+    }
+}
+
+pub fn resolve_accent_with_system(
+    preset: AccentPresetId,
+    theme: ThemeMode,
+    system_rgb: Option<(u8, u8, u8)>,
+) -> ResolvedAccent {
     let dark = theme == ThemeMode::Dark;
+    if preset == AccentPresetId::Auto {
+        if let Some(sys) = system_rgb {
+            // Ajusta ligeramente el tono de Windows para conservar contraste legible en claro y oscuro
+            let main = if dark {
+                if relative_luminance(sys) < 0.25 {
+                    mix_rgb(sys, (255, 255, 255), 0.34)
+                } else {
+                    sys
+                }
+            } else if relative_luminance(sys) > 0.50 {
+                mix_rgb(sys, (15, 23, 42), 0.38)
+            } else {
+                sys
+            };
+            let soft = if dark {
+                mix_rgb((27, 34, 45), main, 0.28)
+            } else {
+                mix_rgb((255, 255, 255), main, 0.14)
+            };
+            return ResolvedAccent {
+                hex: rgb_to_hex(main.0, main.1, main.2),
+                soft_hex: rgb_to_hex(soft.0, soft.1, soft.2),
+                contrast_hex: contrast_hex_for(main),
+                label: "Automático (Windows)".to_string(),
+            };
+        }
+    }
+
     match preset {
         AccentPresetId::Auto | AccentPresetId::WindowsBlue => ResolvedAccent {
-            hex: if dark { "#60cdff" } else { "#0067c0" },
-            soft_hex: if dark { "#1b3547" } else { "#e6f1fb" },
-            contrast_hex: if dark { "#11161d" } else { "#ffffff" },
+            hex: if dark { "#60cdff" } else { "#0067c0" }.to_string(),
+            soft_hex: if dark { "#1b3547" } else { "#e6f1fb" }.to_string(),
+            contrast_hex: if dark { "#11161d" } else { "#ffffff" }.to_string(),
             label: if preset == AccentPresetId::Auto {
                 "Automático (Azul Windows)"
             } else {
                 "Azul Windows"
-            },
+            }
+            .to_string(),
         },
         AccentPresetId::Copper => ResolvedAccent {
-            hex: if dark { "#f08a42" } else { "#c05a17" },
-            soft_hex: if dark { "#3f281a" } else { "#fbeee5" },
-            contrast_hex: if dark { "#11161d" } else { "#ffffff" },
-            label: "Cobre",
+            hex: if dark { "#f08a42" } else { "#c05a17" }.to_string(),
+            soft_hex: if dark { "#3f281a" } else { "#fbeee5" }.to_string(),
+            contrast_hex: if dark { "#11161d" } else { "#ffffff" }.to_string(),
+            label: "Cobre".to_string(),
         },
         AccentPresetId::Emerald => ResolvedAccent {
-            hex: if dark { "#52d198" } else { "#0f7b4f" },
-            soft_hex: if dark { "#18362a" } else { "#e6f5ee" },
-            contrast_hex: if dark { "#11161d" } else { "#ffffff" },
-            label: "Esmeralda",
+            hex: if dark { "#52d198" } else { "#0f7b4f" }.to_string(),
+            soft_hex: if dark { "#18362a" } else { "#e6f5ee" }.to_string(),
+            contrast_hex: if dark { "#11161d" } else { "#ffffff" }.to_string(),
+            label: "Esmeralda".to_string(),
         },
         AccentPresetId::Violet => ResolvedAccent {
-            hex: if dark { "#b49df7" } else { "#6b4cb5" },
-            soft_hex: if dark { "#2e2547" } else { "#f0ecfa" },
-            contrast_hex: if dark { "#11161d" } else { "#ffffff" },
-            label: "Violeta",
+            hex: if dark { "#b49df7" } else { "#6b4cb5" }.to_string(),
+            soft_hex: if dark { "#2e2547" } else { "#f0ecfa" }.to_string(),
+            contrast_hex: if dark { "#11161d" } else { "#ffffff" }.to_string(),
+            label: "Violeta".to_string(),
         },
         AccentPresetId::Teal => ResolvedAccent {
-            hex: if dark { "#4cd3e0" } else { "#007a87" },
-            soft_hex: if dark { "#17373c" } else { "#e4f5f7" },
-            contrast_hex: if dark { "#11161d" } else { "#ffffff" },
-            label: "Turquesa",
+            hex: if dark { "#4cd3e0" } else { "#007a87" }.to_string(),
+            soft_hex: if dark { "#17373c" } else { "#e4f5f7" }.to_string(),
+            contrast_hex: if dark { "#11161d" } else { "#ffffff" }.to_string(),
+            label: "Turquesa".to_string(),
         },
         AccentPresetId::Coral => ResolvedAccent {
-            hex: if dark { "#ff8e9b" } else { "#b83b4a" },
-            soft_hex: if dark { "#422026" } else { "#fcebec" },
-            contrast_hex: if dark { "#11161d" } else { "#ffffff" },
-            label: "Coral",
+            hex: if dark { "#ff8e9b" } else { "#b83b4a" }.to_string(),
+            soft_hex: if dark { "#422026" } else { "#fcebec" }.to_string(),
+            contrast_hex: if dark { "#11161d" } else { "#ffffff" }.to_string(),
+            label: "Coral".to_string(),
         },
     }
+}
+
+#[allow(dead_code)]
+pub fn resolve_accent(preset: AccentPresetId, theme: ThemeMode) -> ResolvedAccent {
+    resolve_accent_with_system(preset, theme, None)
 }
 
 pub fn get_diagnosis_label(device: &NetworkDevice) -> Option<String> {
@@ -1121,6 +1220,20 @@ pub fn add_group(state: &mut AppState, name: &str) -> Result<String, String> {
     Ok(id)
 }
 
+pub fn rename_group(state: &mut AppState, group_id: &str, name: &str) -> Result<(), String> {
+    let clean = name.trim();
+    if clean.is_empty() {
+        return Err("Escribe un nombre válido para el grupo.".to_string());
+    }
+    let grp = state
+        .groups
+        .iter_mut()
+        .find(|g| g.id == group_id)
+        .ok_or_else(|| "Grupo no encontrado.".to_string())?;
+    grp.name = clean.to_string();
+    Ok(())
+}
+
 pub fn delete_group(state: &mut AppState, group_id: &str) -> Result<(), String> {
     if state.groups.len() <= 1 {
         return Err("Debe existir al menos un grupo.".to_string());
@@ -1189,7 +1302,6 @@ pub fn assign_profile_to_group(
     Ok(count)
 }
 
-#[allow(dead_code)]
 pub fn add_credential_profile(
     state: &mut AppState,
     secrets: &mut SessionSecrets,
@@ -1212,7 +1324,35 @@ pub fn add_credential_profile(
     Ok(id)
 }
 
-#[allow(dead_code)]
+pub fn update_credential_profile(
+    state: &mut AppState,
+    secrets: &mut SessionSecrets,
+    profile_id: &str,
+    name: &str,
+    username: &str,
+    notes: &str,
+    session_password: Option<&str>,
+) -> Result<(), String> {
+    if name.trim().is_empty() || username.trim().is_empty() {
+        return Err("Nombre y usuario son obligatorios.".to_string());
+    }
+    let profile = state
+        .credential_profiles
+        .iter_mut()
+        .find(|p| p.id == profile_id)
+        .ok_or_else(|| "Perfil no encontrado.".to_string())?;
+    profile.name = name.trim().to_string();
+    profile.username = username.trim().to_string();
+    profile.notes = notes.trim().to_string();
+    // Si la contraseña viene vacía, conserva el secreto actual en sesión.
+    if let Some(pwd) = session_password {
+        if !pwd.is_empty() {
+            secrets.set_profile_secret(profile_id, Some(pwd));
+        }
+    }
+    Ok(())
+}
+
 pub fn delete_credential_profile(
     state: &mut AppState,
     secrets: &mut SessionSecrets,
@@ -1281,6 +1421,165 @@ pub fn build_line_path_commands(
         }
     }
     cmds.trim().to_string()
+}
+
+pub fn build_dashed_line_path_commands(
+    samples: &[LatencySample],
+    use_internet: bool,
+    width: f32,
+    height: f32,
+    max_ms: f64,
+    dash_px: f32,
+    gap_px: f32,
+) -> String {
+    if samples.len() < 2 {
+        return String::new();
+    }
+    let n = samples.len() as f32;
+    let pad = 2.0_f32;
+    let usable_h = (height - pad * 2.0).max(4.0);
+    let ceil = max_ms.max(10.0) as f32;
+    let mut cmds = String::new();
+
+    let mut prev_pt: Option<(f32, f32)> = None;
+    let mut carry = 0.0_f32;
+    let cycle = (dash_px + gap_px).max(2.0);
+
+    for (i, s) in samples.iter().enumerate() {
+        let val = if use_internet { s.internet_ms } else { s.local_ms };
+        match val {
+            Some(ms) => {
+                let x = (i as f32 / (n - 1.0)) * width;
+                let norm = (ms as f32 / ceil).clamp(0.0, 1.0);
+                let y = pad + usable_h * (1.0 - norm);
+                if let Some((px, py)) = prev_pt {
+                    let dx = x - px;
+                    let dy = y - py;
+                    let seg_len = (dx * dx + dy * dy).sqrt();
+                    if seg_len > 0.001 {
+                        let mut dist = 0.0_f32;
+                        while dist < seg_len {
+                            let phase = (carry + dist) % cycle;
+                            let draw = phase < dash_px;
+                            let step = if draw {
+                                (dash_px - phase).min(seg_len - dist)
+                            } else {
+                                (cycle - phase).min(seg_len - dist)
+                            };
+                            if draw && step > 0.1 {
+                                let t0 = dist / seg_len;
+                                let t1 = (dist + step) / seg_len;
+                                cmds.push_str(&format!(
+                                    "M {:.1} {:.1} L {:.1} {:.1} ",
+                                    px + dx * t0,
+                                    py + dy * t0,
+                                    px + dx * t1,
+                                    py + dy * t1
+                                ));
+                            }
+                            dist += step.max(0.25);
+                        }
+                        carry = (carry + seg_len) % cycle;
+                    }
+                }
+                prev_pt = Some((x, y));
+            }
+            None => {
+                prev_pt = None;
+                carry = 0.0;
+            }
+        }
+    }
+    cmds.trim().to_string()
+}
+
+/// Genera rectángulos verticales para barras de pérdida de paquetes en el gráfico.
+pub fn build_loss_bars_path(
+    samples: &[LatencySample],
+    width: f32,
+    height: f32,
+    bar_max_h: f32,
+) -> String {
+    if samples.is_empty() {
+        return String::new();
+    }
+    let n = samples.len().max(2) as f32;
+    let bar_w = (width / n * 0.52).clamp(1.6, 5.0);
+    let mut cmds = String::new();
+    for (i, s) in samples.iter().enumerate() {
+        if s.packet_loss_pct > 0.0 {
+            let x_center = (i as f32 / (n - 1.0)) * width;
+            let x0 = (x_center - bar_w * 0.5).max(0.0);
+            let x1 = (x_center + bar_w * 0.5).min(width);
+            let frac = (s.packet_loss_pct as f32 / 100.0).clamp(0.18, 1.0);
+            let bh = (frac * bar_max_h).max(2.5);
+            let y0 = (height - bh).max(0.0);
+            cmds.push_str(&format!(
+                "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} Z ",
+                x0, height, x0, y0, x1, y0, x1, height
+            ));
+        }
+    }
+    cmds.trim().to_string()
+}
+
+/// Genera una curva Bézier cúbica en segmentos discontinuos para enlaces caídos en topología.
+pub fn build_dashed_bezier_commands(x1: f32, y1: f32, x2: f32, y2: f32) -> String {
+    let my = (y1 + y2) * 0.5;
+    let steps = 18usize;
+    let mut cmds = String::new();
+    for i in 0..steps {
+        if i % 2 == 1 {
+            continue;
+        }
+        let t0 = i as f32 / steps as f32;
+        let t1 = (i + 1) as f32 / steps as f32;
+        let sample = |t: f32| -> (f32, f32) {
+            let u = 1.0 - t;
+            let x = u * u * u * x1 + 3.0 * u * u * t * x1 + 3.0 * u * t * t * x2 + t * t * t * x2;
+            let y = u * u * u * y1 + 3.0 * u * u * t * my + 3.0 * u * t * t * my + t * t * t * y2;
+            (x, y)
+        };
+        let (ax, ay) = sample(t0);
+        let (bx, by) = sample(t1);
+        cmds.push_str(&format!("M {:.1} {:.1} L {:.1} {:.1} ", ax, ay, bx, by));
+    }
+    cmds.trim().to_string()
+}
+
+pub fn build_detailed_chart_meta(
+    samples: &[LatencySample],
+    show_wan: bool,
+    warn_local: f64,
+    warn_wan: f64,
+) -> (f64, String, String, String, String, String, String) {
+    let mut max = if show_wan { warn_wan.max(30.0) } else { warn_local.max(30.0) };
+    for s in samples {
+        if let Some(l) = s.local_ms {
+            if l > max {
+                max = l;
+            }
+        }
+        if show_wan {
+            if let Some(w) = s.internet_ms {
+                if w > max {
+                    max = w;
+                }
+            }
+        }
+    }
+    let ceil = (max * 1.15).ceil().max(20.0);
+    let mid_label = format!("{:.0} ms", (ceil * 0.5).round());
+    let max_label = format!("{:.0} ms", ceil);
+    let first_t = samples.first().map(|s| format_clock_time(s.ts)).unwrap_or_default();
+    let mid_t = if samples.len() >= 2 {
+        format_clock_time(samples[samples.len() / 2].ts)
+    } else {
+        String::new()
+    };
+    let last_t = samples.last().map(|s| format_clock_time(s.ts)).unwrap_or_default();
+    let count_text = format!("{} muestras", samples.len());
+    (ceil, mid_label, max_label, first_t, mid_t, last_t, count_text)
 }
 
 pub fn history_max_ms(samples: &[LatencySample]) -> f64 {
@@ -1767,5 +2066,75 @@ mod tests {
         let cmds = build_line_path_commands(&mk.history, false, 180.0, 44.0, history_max_ms(&mk.history));
         assert!(cmds.starts_with('M'));
         assert!(cmds.contains('L'));
+        let dashed = build_dashed_line_path_commands(&mk.history, true, 180.0, 44.0, history_max_ms(&mk.history), 4.0, 3.0);
+        assert!(dashed.starts_with('M'));
+    }
+
+    #[test]
+    fn accent_with_system_rgb_computes_contrast() {
+        let acc_dark = resolve_accent_with_system(AccentPresetId::Auto, ThemeMode::Dark, Some((255, 140, 0)));
+        assert_eq!(acc_dark.label, "Automático (Windows)");
+        assert!(acc_dark.hex.starts_with('#'));
+        assert_eq!(acc_dark.hex.len(), 7);
+        let acc_light = resolve_accent_with_system(AccentPresetId::Auto, ThemeMode::Light, Some((255, 220, 40)));
+        assert_eq!(acc_light.contrast_hex, "#ffffff");
+    }
+
+    #[test]
+    fn rename_group_and_update_profile_preserves_secret() {
+        let mut st = create_initial_state();
+        let mut secrets = SessionSecrets::default();
+        secrets.set_profile_secret("cred-mikrotik", Some("CLAVE_INICIAL"));
+
+        rename_group(&mut st, "grp-core", "Núcleo Principal").unwrap();
+        assert_eq!(st.groups.iter().find(|g| g.id == "grp-core").unwrap().name, "Núcleo Principal");
+
+        update_credential_profile(
+            &mut st,
+            &mut secrets,
+            "cred-mikrotik",
+            "RouterOS Editado",
+            "admin_ro",
+            "Solo lectura actualizado",
+            Some(""),
+        )
+        .unwrap();
+        assert!(secrets.has_profile_secret("cred-mikrotik"));
+        assert_eq!(
+            st.credential_profiles.iter().find(|p| p.id == "cred-mikrotik").unwrap().username,
+            "admin_ro"
+        );
+    }
+
+    #[test]
+    fn loss_bars_and_dashed_bezier_and_toast_prune() {
+        let st = create_initial_state();
+        let patio = st.devices.iter().find(|d| d.id == "dev-ap-patio").unwrap();
+        let bars = build_loss_bars_path(&patio.history, 240.0, 56.0, 14.0);
+        assert!(bars.contains('Z'));
+
+        let bez = build_dashed_bezier_commands(100.0, 80.0, 220.0, 200.0);
+        assert!(bez.starts_with('M'));
+        assert!(bez.contains('L'));
+
+        let mut toasts = vec![
+            crate::models::ToastMessage {
+                id: "t1".into(),
+                severity: EventSeverity::Info,
+                title: "Vieja".into(),
+                detail: "".into(),
+                expires_at_ms: 1000,
+            },
+            crate::models::ToastMessage {
+                id: "t2".into(),
+                severity: EventSeverity::Warning,
+                title: "Activa".into(),
+                detail: "".into(),
+                expires_at_ms: 5000,
+            },
+        ];
+        assert!(prune_expired_toasts(&mut toasts, 2000));
+        assert_eq!(toasts.len(), 1);
+        assert_eq!(toasts[0].id, "t2");
     }
 }

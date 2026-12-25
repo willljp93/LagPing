@@ -3,13 +3,15 @@
 mod backend;
 mod models;
 mod snapshot;
+mod win_platform;
 
 use std::cell::RefCell;
+use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{Color, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{CloseRequestResponse, Color, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use models::{
     AccentPresetId, AppState, CardColumnsOption, CardSizeOption, CredentialMode,
@@ -19,6 +21,8 @@ use models::{
 };
 
 slint::include_modules!();
+
+const TOAST_TTL_MS: i64 = 4200;
 
 pub struct AppRuntime {
     pub state: AppState,
@@ -32,6 +36,9 @@ pub struct AppRuntime {
     pub terminal_lines: Vec<TerminalLine>,
     pub editing_device_id: Option<String>,
     pub toasts: Vec<ToastMessage>,
+    pub system_accent_rgb: Option<(u8, u8, u8)>,
+    pub native_backdrop_active: bool,
+    pub last_poll_ms: i64,
 }
 
 impl AppRuntime {
@@ -46,7 +53,8 @@ impl AppRuntime {
         let init_lines = vec![TerminalLine {
             id: "term-init".to_string(),
             kind: TerminalLineKind::Info,
-            text: "Consola SSH simulada lista · Escribe \"help\" o pulsa un comando rápido.".to_string(),
+            text: "Consola SSH simulada lista · Escribe \"help\" o pulsa un comando rápido."
+                .to_string(),
             ts: backend::now_ms(),
         }];
 
@@ -62,15 +70,20 @@ impl AppRuntime {
             terminal_lines: init_lines,
             editing_device_id: None,
             toasts: Vec::new(),
+            system_accent_rgb: None,
+            native_backdrop_active: false,
+            last_poll_ms: backend::now_ms(),
         }
     }
 
     pub fn push_toast(&mut self, severity: EventSeverity, title: String, detail: String) {
+        let now = backend::now_ms();
         self.toasts.push(ToastMessage {
-            id: format!("t-{}", backend::now_ms()),
+            id: format!("t-{}-{}", now, self.toasts.len()),
             severity,
             title,
             detail,
+            expires_at_ms: now + TOAST_TTL_MS,
         });
         if self.toasts.len() > 3 {
             let overflow = self.toasts.len() - 3;
@@ -96,6 +109,46 @@ fn status_key(s: DeviceStatus) -> &'static str {
         DeviceStatus::Degraded => "degraded",
         DeviceStatus::Offline => "offline",
         DeviceStatus::Paused => "paused",
+    }
+}
+
+fn type_key(t: DeviceType) -> &'static str {
+    match t {
+        DeviceType::Wan => "wan",
+        DeviceType::Mikrotik => "mikrotik",
+        DeviceType::Ubnt => "ubnt",
+        DeviceType::Switch => "switch",
+        DeviceType::ApWifi => "ap_wifi",
+        DeviceType::Pc => "pc",
+    }
+}
+
+fn parse_device_type(id: &str) -> DeviceType {
+    match id {
+        "wan" => DeviceType::Wan,
+        "ubnt" => DeviceType::Ubnt,
+        "switch" => DeviceType::Switch,
+        "ap_wifi" => DeviceType::ApWifi,
+        "pc" => DeviceType::Pc,
+        _ => DeviceType::Mikrotik,
+    }
+}
+
+fn protocol_key(p: ProtocolType) -> &'static str {
+    match p {
+        ProtocolType::Icmp => "icmp",
+        ProtocolType::Ssh => "ssh",
+        ProtocolType::ApiMikrotik => "api_mikrotik",
+        ProtocolType::ApiUbnt => "api_ubnt",
+    }
+}
+
+fn parse_protocol(id: &str) -> ProtocolType {
+    match id {
+        "icmp" => ProtocolType::Icmp,
+        "api_mikrotik" => ProtocolType::ApiMikrotik,
+        "api_ubnt" => ProtocolType::ApiUbnt,
+        _ => ProtocolType::Ssh,
     }
 }
 
@@ -182,6 +235,168 @@ fn sidebar_key(s: SidebarMode) -> &'static str {
     }
 }
 
+fn opt(id: &str, label: &str) -> SelectOptionItem {
+    SelectOptionItem {
+        id: SharedString::from(id),
+        label: SharedString::from(label),
+    }
+}
+
+fn status_filter_label(id: &str) -> &'static str {
+    match id {
+        "online" => "En línea",
+        "degraded" => "Latencia alta",
+        "offline" => "Sin respuesta",
+        "paused" => "En pausa",
+        _ => "Todos",
+    }
+}
+
+fn type_filter_label(id: &str) -> &'static str {
+    match id {
+        "wan" => "Salida WAN",
+        "mikrotik" => "MikroTik",
+        "ubnt" => "Ubiquiti",
+        "switch" => "Switch",
+        "ap_wifi" => "AP Wi-Fi",
+        "pc" => "PC / Servidor",
+        _ => "Todos",
+    }
+}
+
+fn tray_tooltip(rt: &AppRuntime) -> String {
+    let sum = backend::compute_dashboard_summary(&rt.state);
+    format!(
+        "LagPing · {} en línea · {} incidencias · {}",
+        sum.online,
+        sum.degraded + sum.offline,
+        if rt.state.settings.monitoring_active {
+            "Sondeo activo"
+        } else {
+            "En pausa"
+        }
+    )
+}
+
+fn build_picker_options(rt: &AppRuntime, picker: &str) -> (&'static str, String, Vec<SelectOptionItem>) {
+    match picker {
+        "filter_group" => {
+            let mut items = vec![opt("all", "Todos los grupos")];
+            for g in &rt.state.groups {
+                items.push(opt(&g.id, &g.name));
+            }
+            ("Filtrar por grupo", rt.filter.group_id.clone(), items)
+        }
+        "filter_status" => (
+            "Filtrar por estado",
+            rt.filter.status.clone(),
+            vec![
+                opt("all", "Todos"),
+                opt("online", "En línea"),
+                opt("degraded", "Latencia alta"),
+                opt("offline", "Sin respuesta"),
+                opt("paused", "En pausa"),
+            ],
+        ),
+        "filter_type" => (
+            "Filtrar por tipo",
+            rt.filter.device_type.clone(),
+            vec![
+                opt("all", "Todos"),
+                opt("wan", "Salida WAN"),
+                opt("mikrotik", "MikroTik"),
+                opt("ubnt", "Ubiquiti (UBNT)"),
+                opt("switch", "Switch"),
+                opt("ap_wifi", "AP Wi-Fi"),
+                opt("pc", "Estación / PC"),
+            ],
+        ),
+        "batch_profile" => {
+            let items = rt
+                .state
+                .credential_profiles
+                .iter()
+                .map(|p| opt(&p.id, &format!("{} (@{})", p.name, p.username)))
+                .collect();
+            ("Asignar perfil al grupo", String::new(), items)
+        }
+        "term_device" => {
+            let items = rt
+                .state
+                .devices
+                .iter()
+                .map(|d| opt(&d.id, &format!("{} ({})", d.name, d.host)))
+                .collect();
+            (
+                "Seleccionar equipo SSH",
+                rt.terminal_device_id.clone().unwrap_or_default(),
+                items,
+            )
+        }
+        "wan_target" => {
+            let items = backend::INTERNET_TARGET_OPTIONS
+                .iter()
+                .map(|t| opt(t, t))
+                .collect();
+            (
+                "Destino WAN predeterminado",
+                rt.state.settings.default_internet_target.clone(),
+                items,
+            )
+        }
+        "form_type" => (
+            "Tipo de equipo",
+            String::new(),
+            vec![
+                opt("mikrotik", "MikroTik"),
+                opt("ubnt", "Ubiquiti (UBNT)"),
+                opt("switch", "Switch"),
+                opt("ap_wifi", "AP Wi-Fi"),
+                opt("pc", "Estación / PC"),
+                opt("wan", "Salida WAN"),
+            ],
+        ),
+        "form_group" => {
+            let items = rt
+                .state
+                .groups
+                .iter()
+                .map(|g| opt(&g.id, &g.name))
+                .collect();
+            ("Grupo del equipo", String::new(), items)
+        }
+        "form_parent" => {
+            let mut items = vec![opt("", "Raíz (sin nodo padre)")];
+            for d in &rt.state.devices {
+                if rt.editing_device_id.as_deref() != Some(d.id.as_str()) {
+                    items.push(opt(&d.id, &format!("{} ({})", d.name, d.host)));
+                }
+            }
+            ("Nodo padre (Topología)", String::new(), items)
+        }
+        "form_protocol" => (
+            "Protocolo de consulta",
+            String::new(),
+            vec![
+                opt("ssh", "SSH (puerto 22)"),
+                opt("api_mikrotik", "API RouterOS (puerto 8728)"),
+                opt("api_ubnt", "API UBNT (puerto 443)"),
+                opt("icmp", "ICMP (Ping)"),
+            ],
+        ),
+        "form_cred_profile" => {
+            let items = rt
+                .state
+                .credential_profiles
+                .iter()
+                .map(|p| opt(&p.id, &format!("{} (@{})", p.name, p.username)))
+                .collect();
+            ("Perfil de credenciales", String::new(), items)
+        }
+        _ => ("", String::new(), Vec::new()),
+    }
+}
+
 pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
     let settings = &rt.state.settings;
     let theme = ui.global::<Theme>();
@@ -190,14 +405,21 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
     theme.set_text_scale(backend::text_scale_factor(settings.text_size));
     theme.set_surface_tint_pct(settings.surface_tint_pct);
     theme.set_overlay_opacity_pct(settings.overlay_opacity_pct);
+    theme.set_material_mode(SharedString::from(material_key(settings.window_material)));
     theme.set_material_label(SharedString::from(backend::window_material_label(
         settings.window_material,
     )));
+    theme.set_native_backdrop_active(rt.native_backdrop_active);
 
-    let accent = backend::resolve_accent(settings.accent_preset, settings.theme);
-    theme.set_accent(parse_hex_color(accent.hex));
-    theme.set_accent_soft(parse_hex_color(accent.soft_hex));
-    theme.set_accent_contrast(parse_hex_color(accent.contrast_hex));
+    let accent = backend::resolve_accent_with_system(
+        settings.accent_preset,
+        settings.theme,
+        rt.system_accent_rgb,
+    );
+    theme.set_accent(parse_hex_color(&accent.hex));
+    theme.set_accent_soft(parse_hex_color(&accent.soft_hex));
+    theme.set_accent_contrast(parse_hex_color(&accent.contrast_hex));
+    ui.set_accent_source_label(SharedString::from(accent.label.as_str()));
 
     let (nk, nt) = nav_key(rt.active_nav);
     ui.set_active_nav(SharedString::from(nk));
@@ -218,6 +440,28 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
     ui.set_card_columns_opt(SharedString::from(cols_key(settings.card_columns)));
     ui.set_effective_columns(backend::effective_card_columns(settings.card_columns, 1012.0) as i32);
     ui.set_card_size(SharedString::from(size_key(settings.card_size)));
+
+    // Etiquetas de filtros activos
+    ui.set_selected_group_filter(SharedString::from(rt.filter.group_id.as_str()));
+    let grp_lbl = if rt.filter.group_id == "all" {
+        "Todos".to_string()
+    } else {
+        rt.state
+            .groups
+            .iter()
+            .find(|g| g.id == rt.filter.group_id)
+            .map(|g| g.name.clone())
+            .unwrap_or_else(|| "Todos".to_string())
+    };
+    ui.set_selected_group_filter_label(SharedString::from(grp_lbl));
+    ui.set_selected_status_filter(SharedString::from(rt.filter.status.as_str()));
+    ui.set_selected_status_filter_label(SharedString::from(status_filter_label(
+        &rt.filter.status,
+    )));
+    ui.set_selected_type_filter(SharedString::from(rt.filter.device_type.as_str()));
+    ui.set_selected_type_filter_label(SharedString::from(type_filter_label(
+        &rt.filter.device_type,
+    )));
 
     // Resumen KPI
     let sum = backend::compute_dashboard_summary(&rt.state);
@@ -249,7 +493,15 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 id: SharedString::from(d.id.as_str()),
                 name: SharedString::from(d.name.as_str()),
                 host: SharedString::from(d.host.as_str()),
+                type_key: SharedString::from(type_key(d.device_type)),
                 type_label: SharedString::from(backend::device_type_label(d.device_type)),
+                protocol_label: SharedString::from(backend::protocol_label(d.protocol)),
+                port_text: SharedString::from(if d.port > 0 {
+                    d.port.to_string()
+                } else {
+                    String::new()
+                }),
+                wan_target: SharedString::from(d.internet_target.as_str()),
                 group_name: SharedString::from(group_name),
                 status_key: SharedString::from(status_key(d.status)),
                 status_label: SharedString::from(backend::status_label(d.status)),
@@ -260,6 +512,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 wan_ms_text: SharedString::from(backend::format_ms(d.metrics.internet_ms)),
                 supports_wan: d.supports_internet_ping,
                 loss_text: SharedString::from(format!("{:.0}%", d.metrics.packet_loss_pct)),
+                has_loss: d.metrics.packet_loss_pct > 0.0,
                 jitter_text: SharedString::from(format!("{:.1} ms", d.metrics.jitter_ms)),
                 cpu_text: SharedString::from(
                     d.metrics
@@ -286,8 +539,11 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 spark_local_path: SharedString::from(backend::build_line_path_commands(
                     &d.history, false, 180.0, 44.0, max_ms,
                 )),
-                spark_wan_path: SharedString::from(backend::build_line_path_commands(
-                    &d.history, true, 180.0, 44.0, max_ms,
+                spark_wan_path: SharedString::from(backend::build_dashed_line_path_commands(
+                    &d.history, true, 180.0, 44.0, max_ms, 5.0, 3.0,
+                )),
+                spark_loss_path: SharedString::from(backend::build_loss_bars_path(
+                    &d.history, 180.0, 44.0, 14.0,
                 )),
             }
         })
@@ -324,12 +580,19 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 .iter()
                 .filter(|d| d.credential_profile_id.as_deref() == Some(p.id.as_str()))
                 .count();
+            let has_sec = rt.secrets.has_profile_secret(&p.id);
             CredProfileItem {
                 id: SharedString::from(p.id.as_str()),
                 name: SharedString::from(p.name.as_str()),
                 username: SharedString::from(p.username.as_str()),
+                notes: SharedString::from(p.notes.as_str()),
                 used_by_text: SharedString::from(format!("{} equipos asignados", count)),
-                has_secret: rt.secrets.has_profile_secret(&p.id),
+                status_text: SharedString::from(if has_sec {
+                    "Clave en sesión"
+                } else {
+                    "Sin clave en RAM"
+                }),
+                has_secret: has_sec,
             }
         })
         .collect();
@@ -345,49 +608,83 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
             rt.event_severity_filter == "all"
                 || severity_key(e.severity) == rt.event_severity_filter
         })
-        .map(|e| EventItem {
-            id: SharedString::from(e.id.as_str()),
-            device_id: SharedString::from(e.device_id.as_deref().unwrap_or("")),
-            device_name: SharedString::from(e.device_name.as_str()),
-            severity_key: SharedString::from(severity_key(e.severity)),
-            severity_label: SharedString::from(backend::severity_label(e.severity)),
-            title: SharedString::from(e.title.as_str()),
-            detail: SharedString::from(e.detail.as_str()),
-            time_text: SharedString::from(backend::format_relative_time(e.ts, now)),
-            read: e.read,
+        .map(|e| {
+            let lw = if e.local_ms.is_some() || e.internet_ms.is_some() {
+                format!(
+                    "{} / {}",
+                    backend::format_ms(e.local_ms),
+                    backend::format_ms(e.internet_ms)
+                )
+            } else {
+                "—".to_string()
+            };
+            EventItem {
+                id: SharedString::from(e.id.as_str()),
+                device_id: SharedString::from(e.device_id.as_deref().unwrap_or("")),
+                device_name: SharedString::from(e.device_name.as_str()),
+                severity_key: SharedString::from(severity_key(e.severity)),
+                severity_label: SharedString::from(backend::severity_label(e.severity)),
+                title: SharedString::from(e.title.as_str()),
+                detail: SharedString::from(e.detail.as_str()),
+                local_wan_text: SharedString::from(lw),
+                time_text: SharedString::from(backend::format_relative_time(e.ts, now)),
+                datetime_text: SharedString::from(backend::format_date_time(e.ts)),
+                read: e.read,
+            }
         })
         .collect();
     ui.set_events(ModelRc::new(VecModel::from(event_items)));
 
     // Topología
     let topo = backend::compute_topology_layout(&rt.state.devices);
+    ui.set_topo_canvas_width(topo.width);
+    ui.set_topo_canvas_height(topo.height);
     let topo_nodes: Vec<TopoNodeItem> = topo
         .nodes
         .into_iter()
-        .map(|n| TopoNodeItem {
-            device_id: SharedString::from(n.device_id),
-            name: SharedString::from(n.name),
-            host: SharedString::from(n.host),
-            type_label: SharedString::from(backend::device_type_label(n.device_type)),
-            status_key: SharedString::from(status_key(n.status)),
-            local_ms_text: SharedString::from(n.local_ms_label),
-            wan_ms_text: SharedString::from(n.internet_ms_label),
-            x: n.x,
-            y: n.y,
+        .map(|n| {
+            let gname = rt
+                .state
+                .devices
+                .iter()
+                .find(|d| d.id == n.device_id)
+                .and_then(|d| rt.state.groups.iter().find(|g| g.id == d.group_id))
+                .map(|g| g.name.as_str())
+                .unwrap_or("—");
+            TopoNodeItem {
+                device_id: SharedString::from(n.device_id),
+                name: SharedString::from(n.name),
+                host: SharedString::from(n.host),
+                type_key: SharedString::from(type_key(n.device_type)),
+                type_label: SharedString::from(backend::device_type_label(n.device_type)),
+                group_name: SharedString::from(gname),
+                status_key: SharedString::from(status_key(n.status)),
+                status_label: SharedString::from(backend::status_label(n.status)),
+                local_ms_text: SharedString::from(n.local_ms_label),
+                wan_ms_text: SharedString::from(n.internet_ms_label),
+                x: n.x,
+                y: n.y,
+            }
         })
         .collect();
     let topo_edges: Vec<TopoEdgeItem> = topo
         .edges
         .into_iter()
         .map(|e| {
+            let offline = e.status == DeviceStatus::Offline;
             let mid_y = (e.y1 + e.y2) / 2.0;
-            let cmd = format!(
-                "M {:.1} {:.1} C {:.1} {:.1} {:.1} {:.1} {:.1} {:.1}",
-                e.x1, e.y1, e.x1, mid_y, e.x2, mid_y, e.x2, e.y2
-            );
+            let cmd = if offline {
+                backend::build_dashed_bezier_commands(e.x1, e.y1, e.x2, e.y2)
+            } else {
+                format!(
+                    "M {:.1} {:.1} C {:.1} {:.1} {:.1} {:.1} {:.1} {:.1}",
+                    e.x1, e.y1, e.x1, mid_y, e.x2, mid_y, e.x2, e.y2
+                )
+            };
             TopoEdgeItem {
                 path_commands: SharedString::from(cmd),
                 status_key: SharedString::from(status_key(e.status)),
+                offline,
                 label: SharedString::from(e.latency_label),
                 lx: (e.x1 + e.x2) / 2.0,
                 ly: mid_y,
@@ -406,16 +703,19 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 &rt.secrets,
             );
             let cred_label = match cred.mode {
-                models::CredentialMode::Shared => format!(
+                CredentialMode::Shared => format!(
                     "Perfil: {} ({})",
                     cred.profile_name.as_deref().unwrap_or("—"),
                     cred.username
                 ),
-                models::CredentialMode::Custom => format!("Credencial propia ({})", cred.username),
-                models::CredentialMode::None => "Sin credenciales asignadas".to_string(),
+                CredentialMode::Custom => format!("Credencial propia ({})", cred.username),
+                CredentialMode::None => "Sin credenciales asignadas".to_string(),
             };
+            ui.set_term_device_id(SharedString::from(dev.id.as_str()));
             ui.set_term_device_name(SharedString::from(dev.name.as_str()));
             ui.set_term_device_host(SharedString::from(dev.host.as_str()));
+            ui.set_term_device_status(SharedString::from(status_key(dev.status)));
+            ui.set_term_device_protocol(SharedString::from(backend::protocol_label(dev.protocol)));
             ui.set_term_prompt(SharedString::from(backend::get_terminal_prompt(dev, &cred)));
             ui.set_term_cred_label(SharedString::from(cred_label));
             let qcmds: Vec<SharedString> = backend::get_quick_commands(dev)
@@ -444,7 +744,13 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
     // Inspector lateral
     if let Some(sel_id) = &rt.selected_device_id {
         if let Some(d) = rt.state.devices.iter().find(|x| &x.id == sel_id) {
-            let max_ms = backend::history_max_ms(&d.history);
+            let (ceil, mid_lbl, max_lbl, t1, t2, t3, count_txt) =
+                backend::build_detailed_chart_meta(
+                    &d.history,
+                    d.supports_internet_ping,
+                    d.warn_local_ms,
+                    d.warn_internet_ms,
+                );
             let gname = rt
                 .state
                 .groups
@@ -477,10 +783,23 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 id: SharedString::from(d.id.as_str()),
                 name: SharedString::from(d.name.as_str()),
                 host: SharedString::from(d.host.as_str()),
+                type_key: SharedString::from(type_key(d.device_type)),
                 type_label: SharedString::from(backend::device_type_label(d.device_type)),
                 group_name: SharedString::from(gname),
                 parent_name: SharedString::from(pname),
                 protocol_label: SharedString::from(backend::protocol_label(d.protocol)),
+                port_text: SharedString::from(if d.port > 0 {
+                    d.port.to_string()
+                } else {
+                    String::new()
+                }),
+                wan_target: SharedString::from(d.internet_target.as_str()),
+                warn_local_text: SharedString::from(format!("{:.0} ms", d.warn_local_ms)),
+                warn_wan_text: SharedString::from(format!("{:.0} ms", d.warn_internet_ms)),
+                last_checked_text: SharedString::from(backend::format_relative_time(
+                    d.metrics.last_checked_ts,
+                    now,
+                )),
                 status_key: SharedString::from(status_key(d.status)),
                 status_label: SharedString::from(backend::status_label(d.status)),
                 diagnosis: SharedString::from(backend::get_diagnosis_label(d).unwrap_or_default()),
@@ -490,6 +809,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 } else {
                     "—".to_string()
                 }),
+                supports_wan: d.supports_internet_ping,
                 jitter_text: SharedString::from(format!("{:.1} ms", d.metrics.jitter_ms)),
                 loss_text: SharedString::from(format!("{:.0}%", d.metrics.packet_loss_pct)),
                 cpu_text: SharedString::from(
@@ -515,16 +835,28 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 firmware_text: SharedString::from(d.firmware.as_str()),
                 notes_text: SharedString::from(d.notes.as_str()),
                 credential_text: SharedString::from(cred_txt),
+                has_secret: cred.has_password_in_session,
                 fault_mode: SharedString::from(fault_key(d.fault_mode)),
                 paused: d.paused,
                 chart_local_path: SharedString::from(backend::build_line_path_commands(
-                    &d.history, false, 300.0, 96.0, max_ms,
+                    &d.history, false, 300.0, 96.0, ceil,
                 )),
                 chart_wan_path: SharedString::from(if d.supports_internet_ping {
-                    backend::build_line_path_commands(&d.history, true, 300.0, 96.0, max_ms)
+                    backend::build_dashed_line_path_commands(
+                        &d.history, true, 300.0, 96.0, ceil, 6.0, 3.0,
+                    )
                 } else {
                     String::new()
                 }),
+                chart_loss_path: SharedString::from(backend::build_loss_bars_path(
+                    &d.history, 300.0, 96.0, 24.0,
+                )),
+                chart_mid_label: SharedString::from(mid_lbl),
+                chart_max_label: SharedString::from(max_lbl),
+                chart_t1: SharedString::from(t1),
+                chart_t2: SharedString::from(t2),
+                chart_t3: SharedString::from(t3),
+                chart_samples_text: SharedString::from(count_txt),
             });
         } else {
             ui.set_inspector(InspectorData::default());
@@ -542,13 +874,17 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
     )));
     ui.set_default_wan_target(SharedString::from(settings.default_internet_target.as_str()));
     ui.set_warn_local_text(SharedString::from(format!("{:.0}", settings.global_warn_local_ms)));
-    ui.set_warn_wan_text(SharedString::from(format!("{:.0}", settings.global_warn_internet_ms)));
+    ui.set_warn_wan_text(SharedString::from(format!(
+        "{:.0}",
+        settings.global_warn_internet_ms
+    )));
 
     // Toasts
     let toast_items: Vec<ToastItem> = rt
         .toasts
         .iter()
         .map(|t| ToastItem {
+            id: SharedString::from(t.id.as_str()),
             severity_key: SharedString::from(severity_key(t.severity)),
             title: SharedString::from(t.title.as_str()),
             detail: SharedString::from(t.detail.as_str()),
@@ -558,7 +894,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Modo headless para capturas PNG automáticas en GitHub Actions
+    // Modo headless para capturas PNG automáticas en GitHub Actions (sin llamadas DWM ni bandeja)
     let args: Vec<String> = std::env::args().collect();
     if let Some(pos) = args.iter().position(|a| a == "--snapshot") {
         let out_dir = args
@@ -569,11 +905,182 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    // Habilita transparencia real de ventana para Mica / Acrylic / Mica Alt en Windows 11
+    win_platform::init_transparent_backend();
+
     let ui = AppWindow::new()?;
-    let rt = Rc::new(RefCell::new(AppRuntime::new(backend::load_state())));
+    let mut initial_rt = AppRuntime::new(backend::load_state());
+    initial_rt.system_accent_rgb = win_platform::read_windows_accent_rgb();
+    initial_rt.native_backdrop_active = cfg!(target_os = "windows");
+
+    let rt = Rc::new(RefCell::new(initial_rt));
     sync_ui_from_state(&ui, &rt.borrow());
 
     let weak_ui = ui.as_weak();
+
+    // Icono real en la zona de notificaciones de Windows
+    let tray = Rc::new(win_platform::SystemTrayController::new(
+        &tray_tooltip(&rt.borrow()),
+        rt.borrow().state.settings.monitoring_active,
+        backend::compute_dashboard_summary(&rt.borrow().state).unread_events,
+    ));
+
+    let refresh_tray = {
+        let tray = tray.clone();
+        move |r: &AppRuntime| {
+            if let Some(t) = tray.as_ref() {
+                let sum = backend::compute_dashboard_summary(&r.state);
+                t.update_state(
+                    &tray_tooltip(r),
+                    r.state.settings.monitoring_active,
+                    sum.unread_events,
+                );
+            }
+        }
+    };
+
+    // Al pulsar X: minimizar a la bandeja de notificaciones; salir solo desde menú del icono
+    {
+        let has_tray = tray.is_some();
+        ui.window().on_close_requested(move || {
+            if has_tray {
+                CloseRequestResponse::HideWindow
+            } else {
+                let _ = slint::quit_event_loop();
+                CloseRequestResponse::HideWindow
+            }
+        });
+    }
+
+    // Selector desplegable centralizado
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_open_picker(move |picker| {
+            let Some(u) = w.upgrade() else { return };
+            let r = rt.borrow();
+            let pk = picker.as_str();
+            let (title, mut selected_id, opts) = build_picker_options(&r, pk);
+            match pk {
+                "form_type" => selected_id = u.get_form_type_id().to_string(),
+                "form_group" => selected_id = u.get_form_group_id().to_string(),
+                "form_parent" => selected_id = u.get_form_parent_id().to_string(),
+                "form_protocol" => selected_id = u.get_form_protocol_id().to_string(),
+                "form_cred_profile" => selected_id = u.get_form_cred_profile_id().to_string(),
+                _ => {}
+            }
+            u.set_picker_title(SharedString::from(title));
+            u.set_picker_selected_id(SharedString::from(selected_id));
+            u.set_picker_options(ModelRc::new(VecModel::from(opts)));
+            u.set_active_picker(picker);
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
+        ui.on_picker_chosen(move |picker, val| {
+            let Some(u) = w.upgrade() else { return };
+            let mut r = rt.borrow_mut();
+            let v = val.as_str();
+            match picker.as_str() {
+                "filter_group" => {
+                    r.filter.group_id = v.to_string();
+                }
+                "filter_status" => {
+                    r.filter.status = v.to_string();
+                }
+                "filter_type" => {
+                    r.filter.device_type = v.to_string();
+                }
+                "batch_profile" => {
+                    let gid = r.filter.group_id.clone();
+                    if gid != "all" {
+                        match backend::assign_profile_to_group(&mut r.state, &gid, v) {
+                            Ok(cnt) => {
+                                r.push_toast(
+                                    EventSeverity::Info,
+                                    "Perfil asignado al grupo".into(),
+                                    format!("Actualizados {} equipos.", cnt),
+                                );
+                                backend::save_state(&r.state);
+                            }
+                            Err(err) => {
+                                r.push_toast(EventSeverity::Warning, "No se pudo asignar".into(), err);
+                            }
+                        }
+                    }
+                }
+                "term_device" => {
+                    r.terminal_device_id = Some(v.to_string());
+                }
+                "wan_target" => {
+                    r.state.settings.default_internet_target = v.to_string();
+                    backend::save_state(&r.state);
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Destino WAN actualizado".into(),
+                        format!("Predeterminado: {}", v),
+                    );
+                }
+                "form_type" => {
+                    let dt = parse_device_type(v);
+                    u.set_form_type_id(SharedString::from(v));
+                    u.set_form_type_label(SharedString::from(backend::device_type_label(dt)));
+                }
+                "form_group" => {
+                    u.set_form_group_id(SharedString::from(v));
+                    let lbl = r
+                        .state
+                        .groups
+                        .iter()
+                        .find(|g| g.id == v)
+                        .map(|g| g.name.clone())
+                        .unwrap_or_default();
+                    u.set_form_group_label(SharedString::from(lbl));
+                }
+                "form_parent" => {
+                    u.set_form_parent_id(SharedString::from(v));
+                    let lbl = if v.is_empty() {
+                        "Raíz (sin padre)".to_string()
+                    } else {
+                        r.state
+                            .devices
+                            .iter()
+                            .find(|d| d.id == v)
+                            .map(|d| d.name.clone())
+                            .unwrap_or_else(|| "Raíz (sin padre)".to_string())
+                    };
+                    u.set_form_parent_label(SharedString::from(lbl));
+                }
+                "form_protocol" => {
+                    let p = parse_protocol(v);
+                    u.set_form_protocol_id(SharedString::from(v));
+                    u.set_form_protocol_label(SharedString::from(backend::protocol_label(p)));
+                    let def_p = backend::default_port(p);
+                    u.set_form_port(SharedString::from(if def_p > 0 {
+                        def_p.to_string()
+                    } else {
+                        String::new()
+                    }));
+                }
+                "form_cred_profile" => {
+                    u.set_form_cred_profile_id(SharedString::from(v));
+                    let lbl = r
+                        .state
+                        .credential_profiles
+                        .iter()
+                        .find(|p| p.id == v)
+                        .map(|p| format!("{} (@{})", p.name, p.username))
+                        .unwrap_or_else(|| "Sin perfil".to_string());
+                    u.set_form_cred_profile_label(SharedString::from(lbl));
+                }
+                _ => {}
+            }
+            sync_ui_from_state(&u, &r);
+            refresh_tray(&r);
+        });
+    }
 
     // Navegación
     {
@@ -612,7 +1119,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Tema claro / oscuro
+    // Tema claro / oscuro + reaplica DWM de Windows 11
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
@@ -623,8 +1130,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 ThemeMode::Dark
             };
+            r.system_accent_rgb = win_platform::read_windows_accent_rgb();
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
+                win_platform::apply_window_material(
+                    u.window(),
+                    r.state.settings.window_material,
+                    r.state.settings.theme == ThemeMode::Dark,
+                );
                 sync_ui_from_state(&u, &r);
             }
         });
@@ -639,14 +1152,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 ThemeMode::Dark
             };
+            r.system_accent_rgb = win_platform::read_windows_accent_rgb();
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
+                win_platform::apply_window_material(
+                    u.window(),
+                    r.state.settings.window_material,
+                    r.state.settings.theme == ThemeMode::Dark,
+                );
                 sync_ui_from_state(&u, &r);
             }
         });
     }
 
-    // Acento, material, tinte, opacidad, tamaño texto y alto contraste
+    // Acento, material real DWM, tinte, opacidad, tamaño texto y alto contraste
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
@@ -661,6 +1180,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "coral" => AccentPresetId::Coral,
                 _ => AccentPresetId::Auto,
             };
+            r.system_accent_rgb = win_platform::read_windows_accent_rgb();
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
@@ -680,6 +1200,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
+                win_platform::apply_window_material(
+                    u.window(),
+                    r.state.settings.window_material,
+                    r.state.settings.theme == ThemeMode::Dark,
+                );
                 sync_ui_from_state(&u, &r);
             }
         });
@@ -789,7 +1314,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Filtros
+    // Filtros Dashboard y lotes por grupo
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
@@ -804,11 +1329,110 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        ui.on_filter_group_changed(move |g| {
+            let mut r = rt.borrow_mut();
+            r.filter.group_id = g.to_string();
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
         ui.on_filter_status_changed(move |s| {
             let mut r = rt.borrow_mut();
             r.filter.status = s.to_string();
             if let Some(u) = w.upgrade() {
-                u.set_selected_status_filter(s);
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_filter_type_changed(move |t| {
+            let mut r = rt.borrow_mut();
+            r.filter.device_type = t.to_string();
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_reset_filters(move || {
+            let mut r = rt.borrow_mut();
+            r.filter = DeviceFilter::default();
+            if let Some(u) = w.upgrade() {
+                u.set_search_query("".into());
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
+        ui.on_poll_group(move |gid| {
+            let mut r = rt.borrow_mut();
+            let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xCAFE);
+            let (cnt, _evs) = backend::poll_group(&mut r.state, gid.as_str(), &mut rng);
+            r.push_toast(
+                EventSeverity::Info,
+                "Sondeo de grupo completado".into(),
+                format!("Se consultaron {} equipos del grupo.", cnt),
+            );
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+            refresh_tray(&r);
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
+        ui.on_set_group_paused(move |gid, paused| {
+            let mut r = rt.borrow_mut();
+            backend::set_group_paused(&mut r.state, gid.as_str(), paused);
+            r.push_toast(
+                EventSeverity::Info,
+                if paused {
+                    "Grupo en pausa".into()
+                } else {
+                    "Grupo reanudado".into()
+                },
+                String::new(),
+            );
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+            refresh_tray(&r);
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_assign_profile_to_group(move |gid, pid| {
+            let mut r = rt.borrow_mut();
+            match backend::assign_profile_to_group(&mut r.state, gid.as_str(), pid.as_str()) {
+                Ok(cnt) => {
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Perfil asignado".into(),
+                        format!("{} equipos actualizados.", cnt),
+                    );
+                    backend::save_state(&r.state);
+                }
+                Err(err) => {
+                    r.push_toast(EventSeverity::Warning, "Error al asignar".into(), err);
+                }
+            }
+            if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
         });
@@ -830,6 +1454,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_poll_now(move |target| {
             let mut r = rt.borrow_mut();
             let target_opt = if target.is_empty() {
@@ -839,6 +1464,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xBEEF);
             let evs = backend::run_poll_cycle(&mut r.state, target_opt, &mut rng);
+            r.last_poll_ms = backend::now_ms();
             if let Some(first) = evs.first() {
                 r.push_toast(
                     first.severity,
@@ -856,11 +1482,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_toggle_monitoring(move || {
             let mut r = rt.borrow_mut();
             r.state.settings.monitoring_active = !r.state.settings.monitoring_active;
@@ -878,6 +1506,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
     {
@@ -889,8 +1518,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.push_toast(
                 EventSeverity::Warning,
                 "Alerta de prueba · MikroTik Core CCR".into(),
-                format!("Opacidad flotante actual: {}%", op),
+                format!("Opacidad flotante actual: {}% · Se cierra sola en 4 s.", op),
             );
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_dismiss_toast(move |id| {
+            let mut r = rt.borrow_mut();
+            r.toasts.retain(|t| t.id != id.as_str());
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
@@ -923,6 +1563,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_toggle_device_pause(move |id| {
             let mut r = rt.borrow_mut();
             backend::toggle_device_paused(&mut r.state, id.as_str());
@@ -930,11 +1571,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_set_fault_mode(move |id, mode| {
             let mut r = rt.borrow_mut();
             let fm = match mode.as_str() {
@@ -956,11 +1599,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_delete_device_confirmed(move |id| {
             let mut r = rt.borrow_mut();
             let mut secrets = std::mem::take(&mut r.secrets);
@@ -969,24 +1614,72 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if r.selected_device_id.as_deref() == Some(id.as_str()) {
                 r.selected_device_id = None;
             }
+            r.push_toast(
+                EventSeverity::Info,
+                "Equipo eliminado".into(),
+                "Se actualizó la topología automáticamente.".into(),
+            );
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
 
-    // Modal crear / editar equipo
+    // Modal crear / editar equipo (todos los campos)
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
         ui.on_open_create_device(move || {
-            rt.borrow_mut().editing_device_id = None;
+            let mut r = rt.borrow_mut();
+            r.editing_device_id = None;
+            let def_grp = r
+                .state
+                .groups
+                .first()
+                .map(|g| (g.id.clone(), g.name.clone()))
+                .unwrap_or_else(|| ("grp-core".into(), "Núcleo y Enrutamiento".into()));
+            let def_parent = r
+                .state
+                .devices
+                .first()
+                .map(|d| (d.id.clone(), d.name.clone()))
+                .unwrap_or_else(|| (String::new(), "Raíz (sin padre)".into()));
+            let def_prof = r
+                .state
+                .credential_profiles
+                .first()
+                .map(|p| (p.id.clone(), format!("{} (@{})", p.name, p.username)))
+                .unwrap_or_else(|| (String::new(), "Sin perfil".into()));
+            let wan_target = r.state.settings.default_internet_target.clone();
+            let warn_l = format!("{:.0}", r.state.settings.global_warn_local_ms);
+            let warn_w = format!("{:.0}", r.state.settings.global_warn_internet_ms);
+
             if let Some(u) = w.upgrade() {
                 u.set_device_modal_edit(false);
                 u.set_form_name("".into());
                 u.set_form_host("".into());
+                u.set_form_type_id("mikrotik".into());
+                u.set_form_type_label("MikroTik".into());
+                u.set_form_group_id(def_grp.0.into());
+                u.set_form_group_label(def_grp.1.into());
+                u.set_form_parent_id(def_parent.0.into());
+                u.set_form_parent_label(def_parent.1.into());
+                u.set_form_protocol_id("ssh".into());
+                u.set_form_protocol_label("SSH".into());
+                u.set_form_port("22".into());
                 u.set_form_model("".into());
+                u.set_form_cred_mode("none".into());
+                u.set_form_cred_profile_id(def_prof.0.into());
+                u.set_form_cred_profile_label(def_prof.1.into());
+                u.set_form_username("".into());
+                u.set_form_password("".into());
+                u.set_form_supports_wan(true);
+                u.set_form_wan_target(wan_target.into());
+                u.set_form_warn_local(warn_l.into());
+                u.set_form_warn_wan(warn_w.into());
+                u.set_form_notes("".into());
                 u.set_form_error("".into());
                 u.set_device_modal_open(true);
             }
@@ -999,11 +1692,68 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut r = rt.borrow_mut();
             if let Some(d) = r.state.devices.iter().find(|x| x.id == id.as_str()).cloned() {
                 r.editing_device_id = Some(d.id.clone());
+                let glbl = r
+                    .state
+                    .groups
+                    .iter()
+                    .find(|g| g.id == d.group_id)
+                    .map(|g| g.name.clone())
+                    .unwrap_or_else(|| "Sin grupo".into());
+                let (pid, plbl) = d
+                    .parent_id
+                    .as_ref()
+                    .and_then(|pid| r.state.devices.iter().find(|x| &x.id == pid))
+                    .map(|p| (p.id.clone(), p.name.clone()))
+                    .unwrap_or_else(|| (String::new(), "Raíz (sin padre)".into()));
+                let (cpid, cplbl) = d
+                    .credential_profile_id
+                    .as_ref()
+                    .and_then(|pid| r.state.credential_profiles.iter().find(|p| &p.id == pid))
+                    .map(|p| (p.id.clone(), format!("{} (@{})", p.name, p.username)))
+                    .unwrap_or_else(|| {
+                        r.state
+                            .credential_profiles
+                            .first()
+                            .map(|p| (p.id.clone(), format!("{} (@{})", p.name, p.username)))
+                            .unwrap_or_else(|| (String::new(), "Sin perfil".into()))
+                    });
+                let cmode = match d.credential_mode {
+                    CredentialMode::Shared => "shared",
+                    CredentialMode::Custom => "custom",
+                    CredentialMode::None => "none",
+                };
                 if let Some(u) = w.upgrade() {
                     u.set_device_modal_edit(true);
                     u.set_form_name(d.name.into());
                     u.set_form_host(d.host.into());
+                    u.set_form_type_id(SharedString::from(type_key(d.device_type)));
+                    u.set_form_type_label(SharedString::from(backend::device_type_label(
+                        d.device_type,
+                    )));
+                    u.set_form_group_id(d.group_id.into());
+                    u.set_form_group_label(glbl.into());
+                    u.set_form_parent_id(pid.into());
+                    u.set_form_parent_label(plbl.into());
+                    u.set_form_protocol_id(SharedString::from(protocol_key(d.protocol)));
+                    u.set_form_protocol_label(SharedString::from(backend::protocol_label(
+                        d.protocol,
+                    )));
+                    u.set_form_port(SharedString::from(if d.port > 0 {
+                        d.port.to_string()
+                    } else {
+                        String::new()
+                    }));
                     u.set_form_model(d.model.into());
+                    u.set_form_cred_mode(cmode.into());
+                    u.set_form_cred_profile_id(cpid.into());
+                    u.set_form_cred_profile_label(cplbl.into());
+                    u.set_form_username(d.username.into());
+                    u.set_form_password("".into());
+                    u.set_form_supports_wan(d.supports_internet_ping);
+                    u.set_form_wan_target(d.internet_target.into());
+                    u.set_form_warn_local(SharedString::from(format!("{:.0}", d.warn_local_ms)));
+                    u.set_form_warn_wan(SharedString::from(format!("{:.0}", d.warn_internet_ms)));
+                    u.set_form_notes(d.notes.into());
                     u.set_form_error("".into());
                     u.set_device_modal_open(true);
                 }
@@ -1023,36 +1773,74 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_submit_device_form(move || {
             let Some(u) = w.upgrade() else { return };
             let mut r = rt.borrow_mut();
-            let default_group = r
-                .state
-                .groups
-                .first()
-                .map(|g| g.id.clone())
-                .unwrap_or_else(|| "grp-core".into());
+
+            let proto = parse_protocol(u.get_form_protocol_id().as_str());
+            let port_parsed = u.get_form_port().trim().parse::<u16>().unwrap_or(0);
+            let parent_raw = u.get_form_parent_id().to_string();
+            let cmode = match u.get_form_cred_mode().as_str() {
+                "shared" => CredentialMode::Shared,
+                "custom" => CredentialMode::Custom,
+                _ => CredentialMode::None,
+            };
+            let prof_raw = u.get_form_cred_profile_id().to_string();
+            let pwd_raw = u.get_form_password().to_string();
+            let warn_l = u
+                .get_form_warn_local()
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(r.state.settings.global_warn_local_ms);
+            let warn_w = u
+                .get_form_warn_wan()
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(r.state.settings.global_warn_internet_ms);
+            let wan_target = {
+                let raw = u.get_form_wan_target().trim().to_string();
+                if raw.is_empty() {
+                    r.state.settings.default_internet_target.clone()
+                } else {
+                    raw
+                }
+            };
+
             let input = DeviceFormInput {
                 name: u.get_form_name().to_string(),
                 host: u.get_form_host().to_string(),
-                device_type: DeviceType::Mikrotik,
-                group_id: default_group,
-                parent_id: r.state.devices.first().map(|d| d.id.clone()),
-                protocol: ProtocolType::Ssh,
-                port: 22,
-                username: "lagping_ro".to_string(),
-                credential_mode: CredentialMode::None,
-                credential_profile_id: None,
-                session_password: None,
-                internet_target: r.state.settings.default_internet_target.clone(),
-                supports_internet_ping: true,
-                warn_local_ms: r.state.settings.global_warn_local_ms,
-                warn_internet_ms: r.state.settings.global_warn_internet_ms,
+                device_type: parse_device_type(u.get_form_type_id().as_str()),
+                group_id: u.get_form_group_id().to_string(),
+                parent_id: if parent_raw.is_empty() {
+                    None
+                } else {
+                    Some(parent_raw)
+                },
+                protocol: proto,
+                port: port_parsed,
+                username: u.get_form_username().to_string(),
+                credential_mode: cmode,
+                credential_profile_id: if cmode == CredentialMode::Shared && !prof_raw.is_empty() {
+                    Some(prof_raw)
+                } else {
+                    None
+                },
+                session_password: if pwd_raw.is_empty() {
+                    None
+                } else {
+                    Some(pwd_raw)
+                },
+                internet_target: wan_target,
+                supports_internet_ping: u.get_form_supports_wan(),
+                warn_local_ms: warn_l,
+                warn_internet_ms: warn_w,
                 model: u.get_form_model().to_string(),
-                notes: String::new(),
+                notes: u.get_form_notes().to_string(),
             };
             let mut secrets = std::mem::take(&mut r.secrets);
             let mut rng = backend::Rng::new(backend::now_ms() as u64);
+            let is_edit = r.editing_device_id.is_some();
             let res = if let Some(edit_id) = r.editing_device_id.clone() {
                 backend::update_device(&mut r.state, &mut secrets, &edit_id, input)
                     .map(|_| edit_id)
@@ -1065,8 +1853,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     r.selected_device_id = Some(dev_id);
                     r.editing_device_id = None;
                     u.set_device_modal_open(false);
+                    u.set_form_password("".into());
+                    r.push_toast(
+                        EventSeverity::Info,
+                        if is_edit {
+                            "Equipo actualizado".into()
+                        } else {
+                            "Equipo añadido a la red".into()
+                        },
+                        String::new(),
+                    );
                     backend::save_state(&r.state);
                     sync_ui_from_state(&u, &r);
+                    refresh_tray(&r);
                 }
                 Err(err) => {
                     u.set_form_error(SharedString::from(err));
@@ -1075,11 +1874,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Grupos
+    // Grupos (crear / renombrar en línea / eliminar con mensajes de error)
     {
         let w = weak_ui.clone();
         ui.on_open_groups_modal(move || {
             if let Some(u) = w.upgrade() {
+                u.set_groups_error("".into());
+                u.set_renaming_group_id("".into());
                 u.set_groups_modal_open(true);
             }
         });
@@ -1089,6 +1890,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_close_groups_modal(move || {
             if let Some(u) = w.upgrade() {
                 u.set_groups_modal_open(false);
+                u.set_groups_error("".into());
             }
         });
     }
@@ -1097,10 +1899,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let w = weak_ui.clone();
         ui.on_add_group(move |name| {
             let mut r = rt.borrow_mut();
-            if backend::add_group(&mut r.state, name.as_str()).is_ok() {
-                backend::save_state(&r.state);
-                if let Some(u) = w.upgrade() {
-                    sync_ui_from_state(&u, &r);
+            match backend::add_group(&mut r.state, name.as_str()) {
+                Ok(_) => {
+                    backend::save_state(&r.state);
+                    if let Some(u) = w.upgrade() {
+                        u.set_groups_error("".into());
+                        sync_ui_from_state(&u, &r);
+                    }
+                }
+                Err(err) => {
+                    if let Some(u) = w.upgrade() {
+                        u.set_groups_error(SharedString::from(err));
+                    }
+                }
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_rename_group(move |gid, name| {
+            let mut r = rt.borrow_mut();
+            match backend::rename_group(&mut r.state, gid.as_str(), name.as_str()) {
+                Ok(()) => {
+                    backend::save_state(&r.state);
+                    if let Some(u) = w.upgrade() {
+                        u.set_groups_error("".into());
+                        sync_ui_from_state(&u, &r);
+                    }
+                }
+                Err(err) => {
+                    if let Some(u) = w.upgrade() {
+                        u.set_groups_error(SharedString::from(err));
+                    }
                 }
             }
         });
@@ -1110,11 +1941,104 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let w = weak_ui.clone();
         ui.on_delete_group(move |gid| {
             let mut r = rt.borrow_mut();
-            if backend::delete_group(&mut r.state, gid.as_str()).is_ok() {
-                backend::save_state(&r.state);
-                if let Some(u) = w.upgrade() {
+            match backend::delete_group(&mut r.state, gid.as_str()) {
+                Ok(()) => {
+                    if r.filter.group_id == gid.as_str() {
+                        r.filter.group_id = "all".to_string();
+                    }
+                    backend::save_state(&r.state);
+                    if let Some(u) = w.upgrade() {
+                        u.set_groups_error("".into());
+                        sync_ui_from_state(&u, &r);
+                    }
+                }
+                Err(err) => {
+                    if let Some(u) = w.upgrade() {
+                        u.set_groups_error(SharedString::from(err));
+                    }
+                }
+            }
+        });
+    }
+
+    // CRUD Perfiles de credenciales (Ajustes)
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_save_cred_profile(move || {
+            let Some(u) = w.upgrade() else { return };
+            let mut r = rt.borrow_mut();
+            let edit_id = u.get_prof_edit_id().to_string();
+            let name = u.get_prof_name().to_string();
+            let user = u.get_prof_username().to_string();
+            let pwd = u.get_prof_password().to_string();
+            let notes = u.get_prof_notes().to_string();
+            let pwd_opt = if pwd.is_empty() {
+                None
+            } else {
+                Some(pwd.as_str())
+            };
+            let mut secrets = std::mem::take(&mut r.secrets);
+            let res = if edit_id.is_empty() {
+                backend::add_credential_profile(&mut r.state, &mut secrets, &name, &user, &notes, pwd_opt)
+                    .map(|_| ())
+            } else {
+                backend::update_credential_profile(
+                    &mut r.state,
+                    &mut secrets,
+                    &edit_id,
+                    &name,
+                    &user,
+                    &notes,
+                    pwd_opt,
+                )
+            };
+            r.secrets = secrets;
+            match res {
+                Ok(()) => {
+                    u.set_prof_edit_id("".into());
+                    u.set_prof_name("".into());
+                    u.set_prof_username("".into());
+                    u.set_prof_password("".into());
+                    u.set_prof_notes("".into());
+                    u.set_prof_error("".into());
+                    r.push_toast(
+                        EventSeverity::Info,
+                        if edit_id.is_empty() {
+                            "Perfil de credenciales creado".into()
+                        } else {
+                            "Perfil actualizado".into()
+                        },
+                        "Las contraseñas permanecen solo en memoria.".into(),
+                    );
+                    backend::save_state(&r.state);
                     sync_ui_from_state(&u, &r);
                 }
+                Err(err) => {
+                    u.set_prof_error(SharedString::from(err));
+                }
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_delete_cred_profile(move |pid| {
+            let mut r = rt.borrow_mut();
+            let mut secrets = std::mem::take(&mut r.secrets);
+            backend::delete_credential_profile(&mut r.state, &mut secrets, pid.as_str());
+            r.secrets = secrets;
+            r.push_toast(
+                EventSeverity::Info,
+                "Perfil eliminado".into(),
+                "Los equipos asociados pasaron a Sin credenciales.".into(),
+            );
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
+                if u.get_prof_edit_id().as_str() == pid.as_str() {
+                    u.set_prof_edit_id("".into());
+                }
+                sync_ui_from_state(&u, &r);
             }
         });
     }
@@ -1136,19 +2060,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
-        ui.on_select_next_terminal_device(move || {
+        ui.on_select_terminal_device(move |id| {
             let mut r = rt.borrow_mut();
-            if !r.state.devices.is_empty() {
-                let idx = r
-                    .terminal_device_id
-                    .as_ref()
-                    .and_then(|id| r.state.devices.iter().position(|d| &d.id == id))
-                    .unwrap_or(0);
-                let next = (idx + 1) % r.state.devices.len();
-                r.terminal_device_id = Some(r.state.devices[next].id.clone());
-                if let Some(u) = w.upgrade() {
-                    sync_ui_from_state(&u, &r);
-                }
+            r.terminal_device_id = Some(id.to_string());
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_clear_terminal(move || {
+            let mut r = rt.borrow_mut();
+            r.terminal_lines.clear();
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
             }
         });
     }
@@ -1187,10 +2114,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Eventos y ajustes extra
+    // Eventos y ajustes extra (umbrales, destino WAN, exportar/importar JSON)
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_mark_events_read(move || {
             let mut r = rt.borrow_mut();
             backend::mark_all_events_read(&mut r.state);
@@ -1198,11 +2126,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_clear_all_events(move || {
             let mut r = rt.borrow_mut();
             backend::clear_events(&mut r.state);
@@ -1210,6 +2140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
     {
@@ -1227,14 +2158,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
-        ui.on_reset_demo_data(move || {
+        ui.on_set_default_wan_target(move |t| {
             let mut r = rt.borrow_mut();
-            r.state = backend::create_initial_state();
-            r.selected_device_id = None;
+            r.state.settings.default_internet_target = t.to_string();
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_save_global_thresholds(move |local_str, wan_str| {
+            let mut r = rt.borrow_mut();
+            let l = local_str
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(r.state.settings.global_warn_local_ms)
+                .clamp(5.0, 5000.0);
+            let wn = wan_str
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(r.state.settings.global_warn_internet_ms)
+                .clamp(10.0, 5000.0);
+            r.state.settings.global_warn_local_ms = l;
+            r.state.settings.global_warn_internet_ms = wn;
             r.push_toast(
                 EventSeverity::Info,
-                "Datos demo restablecidos".into(),
-                String::new(),
+                "Umbrales globales actualizados".into(),
+                format!("Local: {:.0} ms · WAN: {:.0} ms", l, wn),
             );
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
@@ -1242,36 +2195,223 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
-
-    // Temporizador único de sondeo automático
-    let timer = Timer::default();
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
-        timer.start(TimerMode::Repeated, Duration::from_secs(5), move || {
+        ui.on_export_json(move || {
+            let mut r = rt.borrow_mut();
+            if let Some(path) = win_platform::pick_save_json_path("lagping-respaldo.json") {
+                match backend::build_export_json(&r.state)
+                    .and_then(|json| fs::write(&path, json).map_err(|e| format!("Error al escribir archivo: {}", e)))
+                {
+                    Ok(()) => {
+                        r.push_toast(
+                            EventSeverity::Recovery,
+                            "Respaldo JSON exportado".into(),
+                            format!("Guardado sin contraseñas en {}", path.display()),
+                        );
+                    }
+                    Err(err) => {
+                        r.push_toast(EventSeverity::Critical, "Error al exportar".into(), err);
+                    }
+                }
+                if let Some(u) = w.upgrade() {
+                    sync_ui_from_state(&u, &r);
+                }
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
+        ui.on_import_json(move || {
+            let mut r = rt.borrow_mut();
+            if let Some(path) = win_platform::pick_open_json_path() {
+                match fs::read_to_string(&path)
+                    .map_err(|e| format!("No se pudo leer el archivo: {}", e))
+                    .and_then(|raw| backend::parse_import_json(&raw))
+                {
+                    Ok(imported) => {
+                        r.state = imported;
+                        r.selected_device_id = None;
+                        r.secrets = backend::SessionSecrets::default();
+                        r.push_toast(
+                            EventSeverity::Recovery,
+                            "Respaldo JSON importado".into(),
+                            format!("{} equipos cargados (vuelve a ingresar claves si aplica).", r.state.devices.len()),
+                        );
+                        backend::save_state(&r.state);
+                    }
+                    Err(err) => {
+                        r.push_toast(EventSeverity::Critical, "Error al importar".into(), err);
+                    }
+                }
+                if let Some(u) = w.upgrade() {
+                    sync_ui_from_state(&u, &r);
+                }
+                refresh_tray(&r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
+        ui.on_reset_demo_data(move || {
+            let mut r = rt.borrow_mut();
+            r.state = backend::create_initial_state();
+            r.selected_device_id = None;
+            r.secrets = backend::SessionSecrets::default();
+            r.filter = DeviceFilter::default();
+            r.push_toast(
+                EventSeverity::Info,
+                "Datos demo restablecidos".into(),
+                String::new(),
+            );
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
+                u.set_search_query("".into());
+                sync_ui_from_state(&u, &r);
+            }
+            refresh_tray(&r);
+        });
+    }
+
+    // Temporizador 1: sondeo automático respetando poll_interval_sec dinámicamente
+    let poll_timer = Timer::default();
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
+        poll_timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
             let mut r = rt.borrow_mut();
             if !r.state.settings.monitoring_active {
                 return;
             }
-            let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0x1337);
+            let now = backend::now_ms();
+            let interval_ms = (r.state.settings.poll_interval_sec.max(2) as i64) * 1000;
+            if now - r.last_poll_ms < interval_ms {
+                return;
+            }
+            r.last_poll_ms = now;
+            let mut rng = backend::Rng::new(now as u64 ^ 0x1337);
             let evs = backend::run_poll_cycle(&mut r.state, None, &mut rng);
             if let Some(first) = evs.first() {
-                if first.severity == EventSeverity::Critical
-                    || first.severity == EventSeverity::Recovery
-                {
-                    r.push_toast(
-                        first.severity,
-                        format!("{}: {}", first.device_name, first.title),
-                        first.detail.clone(),
-                    );
-                }
+                r.push_toast(
+                    first.severity,
+                    format!("{}: {}", first.device_name, first.title),
+                    first.detail.clone(),
+                );
             }
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
+            refresh_tray(&r);
         });
     }
 
-    ui.run()?;
+    // Temporizador 2: cierre automático de notificaciones toast (~4.2 s)
+    let toast_timer = Timer::default();
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        toast_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
+            let mut r = rt.borrow_mut();
+            if backend::prune_expired_toasts(&mut r.toasts, backend::now_ms()) {
+                if let Some(u) = w.upgrade() {
+                    sync_ui_from_state(&u, &r);
+                }
+            }
+        });
+    }
+
+    // Temporizador 3: cola de eventos del icono nativo en la zona de notificaciones de Windows
+    let tray_timer = Timer::default();
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let tray = tray.clone();
+        let refresh_tray = refresh_tray.clone();
+        tray_timer.start(TimerMode::Repeated, Duration::from_millis(150), move || {
+            let Some(t) = tray.as_ref() else { return };
+            let actions = t.poll_actions();
+            if actions.is_empty() {
+                return;
+            }
+            for act in actions {
+                match act {
+                    win_platform::TrayAction::ShowWindow => {
+                        if let Some(u) = w.upgrade() {
+                            let _ = u.show();
+                        }
+                    }
+                    win_platform::TrayAction::PollAll => {
+                        let mut r = rt.borrow_mut();
+                        let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xFEED);
+                        let evs = backend::run_poll_cycle(&mut r.state, None, &mut rng);
+                        r.last_poll_ms = backend::now_ms();
+                        if let Some(first) = evs.first() {
+                            r.push_toast(
+                                first.severity,
+                                format!("{}: {}", first.device_name, first.title),
+                                first.detail.clone(),
+                            );
+                        }
+                        if let Some(u) = w.upgrade() {
+                            sync_ui_from_state(&u, &r);
+                        }
+                        refresh_tray(&r);
+                    }
+                    win_platform::TrayAction::ToggleMonitoring => {
+                        let mut r = rt.borrow_mut();
+                        r.state.settings.monitoring_active = !r.state.settings.monitoring_active;
+                        backend::save_state(&r.state);
+                        if let Some(u) = w.upgrade() {
+                            sync_ui_from_state(&u, &r);
+                        }
+                        refresh_tray(&r);
+                    }
+                    win_platform::TrayAction::OpenEvents => {
+                        let mut r = rt.borrow_mut();
+                        r.active_nav = NavSection::Events;
+                        if let Some(u) = w.upgrade() {
+                            let _ = u.show();
+                            sync_ui_from_state(&u, &r);
+                        }
+                    }
+                    win_platform::TrayAction::TestAlert => {
+                        let mut r = rt.borrow_mut();
+                        r.push_toast(
+                            EventSeverity::Warning,
+                            "Alerta de prueba · Bandeja Windows".into(),
+                            "Notificación activada desde la zona de notificaciones.".into(),
+                        );
+                        if let Some(u) = w.upgrade() {
+                            let _ = u.show();
+                            sync_ui_from_state(&u, &r);
+                        }
+                    }
+                    win_platform::TrayAction::Quit => {
+                        let _ = slint::quit_event_loop();
+                    }
+                }
+            }
+        });
+    }
+
+    // Mostrar ventana y aplicar material DWM real de Windows 11 sobre el HWND
+    ui.show()?;
+    {
+        let r = rt.borrow();
+        win_platform::apply_window_material(
+            ui.window(),
+            r.state.settings.window_material,
+            r.state.settings.theme == ThemeMode::Dark,
+        );
+    }
+
+    // Bucle nativo de Slint: permanece vivo mientras el icono de la bandeja esté activo
+    slint::run_event_loop_until_quit()?;
     Ok(())
 }

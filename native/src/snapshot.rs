@@ -10,7 +10,7 @@ use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, PhysicalSize};
 
 use crate::backend;
-use crate::models::{NavSection, ThemeMode};
+use crate::models::{EventSeverity, NavSection, ThemeMode};
 use crate::{sync_ui_from_state, AppRuntime, AppWindow};
 
 const SNAP_W: usize = 1280;
@@ -64,7 +64,7 @@ fn save_snapshot(
     .map_err(|e| format!("Error al guardar {:?}: {}", path, e))
 }
 
-/// Genera las 10 capturas PNG (5 vistas × oscuro/claro) sin requerir GPU ni monitor.
+/// Genera 14 capturas PNG (5 vistas base + modal añadir equipo + inspector/toast) en oscuro y claro.
 pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
     fs::create_dir_all(output_dir)
         .map_err(|e| format!("No se pudo crear carpeta de capturas {:?}: {}", output_dir, e))?;
@@ -82,6 +82,9 @@ pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
     ui.show().map_err(|e| format!("Error al mostrar ventana virtual: {}", e))?;
 
     let mut rt = AppRuntime::new(backend::create_initial_state());
+    rt.native_backdrop_active = false;
+    rt.system_accent_rgb = None;
+
     // Abrir una sesión SSH simulada realista en Terminal
     if let Some(mk) = rt.state.devices.iter().find(|d| d.id == "dev-mk-core").cloned() {
         rt.terminal_device_id = Some(mk.id.clone());
@@ -115,6 +118,56 @@ pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
             save_snapshot(&window, &mut buffer, &mut rgba_bytes, bg_rgb, &target)?;
             println!("Captura generada: {}", target.display());
         }
+    }
+
+    // Captura extra: Modal Añadir equipo completo (oscuro y claro)
+    rt.active_nav = NavSection::Dashboard;
+    ui.set_device_modal_edit(false);
+    ui.set_form_name("MikroTik Torre Norte".into());
+    ui.set_form_host("10.10.20.2".into());
+    ui.set_form_type_label("MikroTik".into());
+    ui.set_form_group_label("Enlaces UBNT".into());
+    ui.set_form_parent_label("MikroTik Core CCR".into());
+    ui.set_form_protocol_id("ssh".into());
+    ui.set_form_protocol_label("SSH".into());
+    ui.set_form_port("22".into());
+    ui.set_form_model("RB5009UG+S+IN".into());
+    ui.set_form_cred_mode("shared".into());
+    ui.set_form_cred_profile_label("RouterOS Monitoreo (@lagping_ro)".into());
+    ui.set_form_supports_wan(true);
+    ui.set_form_wan_target("1.1.1.1".into());
+    ui.set_form_warn_local("25".into());
+    ui.set_form_warn_wan("90".into());
+    ui.set_device_modal_open(true);
+    for (theme, suffix, bg_rgb) in [
+        (ThemeMode::Dark, "oscuro", (18, 22, 29)),
+        (ThemeMode::Light, "claro", (241, 244, 248)),
+    ] {
+        rt.state.settings.theme = theme;
+        sync_ui_from_state(&ui, &rt);
+        let target = output_dir.join(format!("06_modal_equipo_{}.png", suffix));
+        save_snapshot(&window, &mut buffer, &mut rgba_bytes, bg_rgb, &target)?;
+        println!("Captura generada: {}", target.display());
+    }
+    ui.set_device_modal_open(false);
+
+    // Captura extra: Inspector detallado + notificación Toast estilizada (oscuro y claro)
+    rt.active_nav = NavSection::Dashboard;
+    rt.selected_device_id = Some("dev-ubnt-sur".into());
+    rt.push_toast(
+        EventSeverity::Warning,
+        "Latencia elevada · UBNT Enlace Almacén Sur".into(),
+        "Ping remoto hacia 8.8.8.8 superó 95 ms (cierre automático en 4 s).".into(),
+    );
+    for (theme, suffix, bg_rgb) in [
+        (ThemeMode::Dark, "oscuro", (18, 22, 29)),
+        (ThemeMode::Light, "claro", (241, 244, 248)),
+    ] {
+        rt.state.settings.theme = theme;
+        sync_ui_from_state(&ui, &rt);
+        let target = output_dir.join(format!("07_inspector_toast_{}.png", suffix));
+        save_snapshot(&window, &mut buffer, &mut rgba_bytes, bg_rgb, &target)?;
+        println!("Captura generada: {}", target.display());
     }
 
     Ok(())

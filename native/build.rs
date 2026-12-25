@@ -6,6 +6,7 @@ fn main() {
     println!("cargo:rerun-if-changed=ui/types.slint");
     println!("cargo:rerun-if-changed=assets/lagping_icon.jpg");
     println!("cargo:rerun-if-changed=assets/lagping.ico");
+    println!("cargo:rerun-if-changed=assets/icons");
 
     #[cfg(target_os = "windows")]
     {

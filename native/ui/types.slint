@@ -1,10 +1,19 @@
 // Estructuras planas expuestas entre Rust y Slint
 
+export struct SelectOptionItem {
+    id: string,
+    label: string,
+}
+
 export struct DeviceCardItem {
     id: string,
     name: string,
     host: string,
+    type-key: string,
     type-label: string,
+    protocol-label: string,
+    port-text: string,
+    wan-target: string,
     group-name: string,
     status-key: string,
     status-label: string,
@@ -13,6 +22,7 @@ export struct DeviceCardItem {
     wan-ms-text: string,
     supports-wan: bool,
     loss-text: string,
+    has-loss: bool,
     jitter-text: string,
     cpu-text: string,
     uptime-text: string,
@@ -23,6 +33,7 @@ export struct DeviceCardItem {
     paused: bool,
     spark-local-path: string,
     spark-wan-path: string,
+    spark-loss-path: string,
 }
 
 export struct GroupOptionItem {
@@ -35,7 +46,9 @@ export struct CredProfileItem {
     id: string,
     name: string,
     username: string,
+    notes: string,
     used-by-text: string,
+    status-text: string,
     has-secret: bool,
 }
 
@@ -47,7 +60,9 @@ export struct EventItem {
     severity-label: string,
     title: string,
     detail: string,
+    local-wan-text: string,
     time-text: string,
+    datetime-text: string,
     read: bool,
 }
 
@@ -55,8 +70,11 @@ export struct TopoNodeItem {
     device-id: string,
     name: string,
     host: string,
+    type-key: string,
     type-label: string,
+    group-name: string,
     status-key: string,
+    status-label: string,
     local-ms-text: string,
     wan-ms-text: string,
     x: length,
@@ -66,6 +84,7 @@ export struct TopoNodeItem {
 export struct TopoEdgeItem {
     path-commands: string,
     status-key: string,
+    offline: bool,
     label: string,
     lx: length,
     ly: length,
@@ -92,15 +111,22 @@ export struct InspectorData {
     id: string,
     name: string,
     host: string,
+    type-key: string,
     type-label: string,
     group-name: string,
     parent-name: string,
     protocol-label: string,
+    port-text: string,
+    wan-target: string,
+    warn-local-text: string,
+    warn-wan-text: string,
+    last-checked-text: string,
     status-key: string,
     status-label: string,
     diagnosis: string,
     local-ms-text: string,
     wan-ms-text: string,
+    supports-wan: bool,
     jitter-text: string,
     loss-text: string,
     cpu-text: string,
@@ -111,13 +137,22 @@ export struct InspectorData {
     firmware-text: string,
     notes-text: string,
     credential-text: string,
+    has-secret: bool,
     fault-mode: string,
     paused: bool,
     chart-local-path: string,
     chart-wan-path: string,
+    chart-loss-path: string,
+    chart-mid-label: string,
+    chart-max-label: string,
+    chart-t1: string,
+    chart-t2: string,
+    chart-t3: string,
+    chart-samples-text: string,
 }
 
 export struct ToastItem {
+    id: string,
     severity-key: string,
     title: string,
     detail: string,

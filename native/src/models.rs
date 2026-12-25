@@ -391,13 +391,13 @@ pub struct ToastMessage {
     pub severity: EventSeverity,
     pub title: String,
     pub detail: String,
+    pub expires_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ResolvedAccent {
-    pub hex: &'static str,
-    pub soft_hex: &'static str,
-    pub contrast_hex: &'static str,
-    #[allow(dead_code)]
-    pub label: &'static str,
+    pub hex: String,
+    pub soft_hex: String,
+    pub contrast_hex: String,
+    pub label: String,
 }
