@@ -938,9 +938,18 @@ export component AppWindow inherits Window {
                         spacing: 0px;
 
                         // Vistas
-                        Rectangle {
+                        views-area := Rectangle {
                             horizontal-stretch: 1;
                             clip: true;
+
+                            property <int> active-columns: root.card-columns-opt == "2" ? 2
+                                : (root.card-columns-opt == "3" ? 3
+                                : (root.card-columns-opt == "4" ? 4
+                                : (root.card-columns-opt == "5" ? 5
+                                : (self.width >= 1320px ? 4
+                                    : (self.width >= 900px ? 3
+                                        : (self.width >= 580px ? 2 : 1))))));
+                            property <length> card-row-height: root.card-size == "compact" ? 156px : (root.card-size == "large" ? 256px : 182px);
 
                             // =========================================================
                             // VISTA 1: EQUIPOS (DASHBOARD)
@@ -950,12 +959,13 @@ export component AppWindow inherits Window {
                                 height: parent.height;
 
                                 VerticalLayout {
+                                    width: max(320px, views-area.width - 10px);
                                     padding: 16px;
                                     spacing: 12px;
                                     alignment: start;
 
-                                    // 4 KPIs
-                                    HorizontalLayout {
+                                    // 4 KPIs (4 en línea o 2x2 en anchos compactos)
+                                    if (views-area.width >= 740px) : HorizontalLayout {
                                         spacing: 10px;
                                         KpiTile {
                                             horizontal-stretch: 1;
@@ -989,12 +999,53 @@ export component AppWindow inherits Window {
                                         }
                                     }
 
-                                    // Barra de búsqueda, filtros y acciones
-                                    HorizontalLayout {
+                                    if (views-area.width < 740px) : VerticalLayout {
+                                        spacing: 8px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            KpiTile {
+                                                horizontal-stretch: 1;
+                                                label: "EQUIPOS MONITOREADOS";
+                                                value: root.summary.total;
+                                                sub: root.summary.online + " en línea · " + root.summary.paused + " en pausa";
+                                                icon: @image-url("../assets/icons/grid.svg");
+                                            }
+                                            KpiTile {
+                                                horizontal-stretch: 1;
+                                                label: "CON INCIDENCIA";
+                                                value: root.summary.degraded + root.summary.offline;
+                                                sub: root.summary.offline + " caídos · " + root.summary.degraded + " lentos";
+                                                icon: @image-url("../assets/icons/alert-triangle.svg");
+                                                value-color: (root.summary.degraded + root.summary.offline) > 0 ? Theme.err : Theme.ok;
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            KpiTile {
+                                                horizontal-stretch: 1;
+                                                label: "LATENCIA LOCAL MEDIA";
+                                                value: root.summary.avg-local-text;
+                                                sub: "LagPing ↔ Equipo";
+                                                icon: @image-url("../assets/icons/network.svg");
+                                            }
+                                            KpiTile {
+                                                horizontal-stretch: 1;
+                                                label: "LATENCIA WAN MEDIA";
+                                                value: root.summary.avg-wan-text;
+                                                sub: "Equipo ↔ " + root.default-wan-target;
+                                                icon: @image-url("../assets/icons/globe.svg");
+                                                value-color: Theme.accent;
+                                            }
+                                        }
+                                    }
+
+                                    // Barra de búsqueda, filtros y acciones (1 fila o 2 filas según ancho disponible)
+                                    if (views-area.width >= 930px) : HorizontalLayout {
                                         spacing: 7px;
 
-                                        search-box := FluentTextInput {
-                                            width: 210px;
+                                        FluentTextInput {
+                                            horizontal-stretch: 1;
+                                            min-width: 150px;
                                             input-height: 30px;
                                             show-search-icon: true;
                                             focus-token: root.search-focus-token;
@@ -1004,7 +1055,7 @@ export component AppWindow inherits Window {
                                         }
 
                                         FluentSelect {
-                                            width: 148px;
+                                            width: 142px;
                                             control-height: 30px;
                                             prefix: "Grupo";
                                             selected-label: root.selected-group-filter-label;
@@ -1013,7 +1064,7 @@ export component AppWindow inherits Window {
                                         }
 
                                         FluentSelect {
-                                            width: 138px;
+                                            width: 134px;
                                             control-height: 30px;
                                             prefix: "Estado";
                                             selected-label: root.selected-status-filter-label;
@@ -1022,7 +1073,7 @@ export component AppWindow inherits Window {
                                         }
 
                                         FluentSelect {
-                                            width: 132px;
+                                            width: 128px;
                                             control-height: 30px;
                                             prefix: "Tipo";
                                             selected-label: root.selected-type-filter-label;
@@ -1039,8 +1090,6 @@ export component AppWindow inherits Window {
                                             pad-x: 8px;
                                             clicked => { root.reset-filters(); }
                                         }
-
-                                        Rectangle { horizontal-stretch: 1; }
 
                                         FluentButton {
                                             icon: @image-url("../assets/icons/grid.svg");
@@ -1074,6 +1123,92 @@ export component AppWindow inherits Window {
                                             btn-height: 30px;
                                             pad-x: 9px;
                                             clicked => { root.open-groups-modal(); }
+                                        }
+                                    }
+
+                                    if (views-area.width < 930px) : VerticalLayout {
+                                        spacing: 7px;
+                                        HorizontalLayout {
+                                            spacing: 7px;
+                                            FluentTextInput {
+                                                horizontal-stretch: 1;
+                                                min-width: 120px;
+                                                input-height: 30px;
+                                                show-search-icon: true;
+                                                focus-token: root.search-focus-token;
+                                                placeholder-text: "Buscar equipo, IP o modelo…";
+                                                text <=> root.search-query;
+                                                edited(t) => { root.search-changed(t); }
+                                            }
+                                            FluentButton {
+                                                icon: @image-url("../assets/icons/grid.svg");
+                                                has-icon: true;
+                                                icon-only: true;
+                                                btn-height: 30px;
+                                                active: root.dashboard-view-mode == "cards";
+                                                clicked => { root.set-view-mode("cards"); }
+                                            }
+                                            FluentButton {
+                                                icon: @image-url("../assets/icons/list.svg");
+                                                has-icon: true;
+                                                icon-only: true;
+                                                btn-height: 30px;
+                                                active: root.dashboard-view-mode == "table";
+                                                clicked => { root.set-view-mode("table"); }
+                                            }
+                                            FluentButton {
+                                                label: "Diseño";
+                                                icon: @image-url("../assets/icons/sliders.svg");
+                                                has-icon: true;
+                                                btn-height: 30px;
+                                                pad-x: 9px;
+                                                active: root.layout-popover-open;
+                                                clicked => { root.layout-popover-open = !root.layout-popover-open; }
+                                            }
+                                            FluentButton {
+                                                label: "Grupos";
+                                                icon: @image-url("../assets/icons/folder-plus.svg");
+                                                has-icon: true;
+                                                btn-height: 30px;
+                                                pad-x: 9px;
+                                                clicked => { root.open-groups-modal(); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 7px;
+                                            FluentSelect {
+                                                horizontal-stretch: 1;
+                                                control-height: 30px;
+                                                prefix: "Grupo";
+                                                selected-label: root.selected-group-filter-label;
+                                                popup-open: root.active-picker == "filter_group";
+                                                toggled => { root.open-picker("filter_group"); }
+                                            }
+                                            FluentSelect {
+                                                horizontal-stretch: 1;
+                                                control-height: 30px;
+                                                prefix: "Estado";
+                                                selected-label: root.selected-status-filter-label;
+                                                popup-open: root.active-picker == "filter_status";
+                                                toggled => { root.open-picker("filter_status"); }
+                                            }
+                                            FluentSelect {
+                                                horizontal-stretch: 1;
+                                                control-height: 30px;
+                                                prefix: "Tipo";
+                                                selected-label: root.selected-type-filter-label;
+                                                popup-open: root.active-picker == "filter_type";
+                                                toggled => { root.open-picker("filter_type"); }
+                                            }
+                                            if (root.search-query != "" || root.selected-group-filter != "all" || root.selected-status-filter != "all" || root.selected-type-filter != "all") : FluentButton {
+                                                label: "Limpiar";
+                                                icon: @image-url("../assets/icons/x.svg");
+                                                has-icon: true;
+                                                icon-size: 12px;
+                                                btn-height: 30px;
+                                                pad-x: 8px;
+                                                clicked => { root.reset-filters(); }
+                                            }
                                         }
                                     }
 
@@ -1132,34 +1267,46 @@ export component AppWindow inherits Window {
                                         border-width: 1px;
                                         border-color: Theme.border-strong;
                                         background: Theme.overlay;
-                                        HorizontalLayout {
+                                        VerticalLayout {
                                             padding: 10px;
-                                            spacing: 14px;
+                                            spacing: 8px;
 
                                             HorizontalLayout {
-                                                spacing: 5px;
-                                                Text { text: "Columnas:"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; font-weight: 600; }
-                                                FluentButton { label: "Auto"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "auto"; clicked => { root.set-card-columns("auto"); } }
-                                                FluentButton { label: "2"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "2"; clicked => { root.set-card-columns("2"); } }
-                                                FluentButton { label: "3"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "3"; clicked => { root.set-card-columns("3"); } }
-                                                FluentButton { label: "4"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "4"; clicked => { root.set-card-columns("4"); } }
-                                                FluentButton { label: "5"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "5"; clicked => { root.set-card-columns("5"); } }
+                                                spacing: 14px;
+                                                HorizontalLayout {
+                                                    spacing: 5px;
+                                                    Text { text: "Columnas:"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; font-weight: 600; }
+                                                    FluentButton { label: "Auto"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "auto"; clicked => { root.set-card-columns("auto"); } }
+                                                    FluentButton { label: "2"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "2"; clicked => { root.set-card-columns("2"); } }
+                                                    FluentButton { label: "3"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "3"; clicked => { root.set-card-columns("3"); } }
+                                                    FluentButton { label: "4"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "4"; clicked => { root.set-card-columns("4"); } }
+                                                    FluentButton { label: "5"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "5"; clicked => { root.set-card-columns("5"); } }
+                                                }
+
+                                                if (views-area.width >= 760px) : HorizontalLayout {
+                                                    spacing: 5px;
+                                                    Text { text: "Tamaño:"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; font-weight: 600; }
+                                                    FluentButton { label: "Compacta"; btn-height: 26px; pad-x: 8px; active: root.card-size == "compact"; clicked => { root.set-card-size("compact"); } }
+                                                    FluentButton { label: "Estándar"; btn-height: 26px; pad-x: 8px; active: root.card-size == "standard"; clicked => { root.set-card-size("standard"); } }
+                                                    FluentButton { label: "Amplia"; btn-height: 26px; pad-x: 8px; active: root.card-size == "large"; clicked => { root.set-card-size("large"); } }
+                                                }
+                                                Rectangle { horizontal-stretch: 1; }
+                                                FluentButton {
+                                                    icon: @image-url("../assets/icons/x.svg");
+                                                    has-icon: true;
+                                                    icon-only: true;
+                                                    btn-height: 26px;
+                                                    clicked => { root.layout-popover-open = false; }
+                                                }
                                             }
 
-                                            HorizontalLayout {
+                                            if (views-area.width < 760px) : HorizontalLayout {
+                                                alignment: start;
                                                 spacing: 5px;
                                                 Text { text: "Tamaño:"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; font-weight: 600; }
                                                 FluentButton { label: "Compacta"; btn-height: 26px; pad-x: 8px; active: root.card-size == "compact"; clicked => { root.set-card-size("compact"); } }
                                                 FluentButton { label: "Estándar"; btn-height: 26px; pad-x: 8px; active: root.card-size == "standard"; clicked => { root.set-card-size("standard"); } }
                                                 FluentButton { label: "Amplia"; btn-height: 26px; pad-x: 8px; active: root.card-size == "large"; clicked => { root.set-card-size("large"); } }
-                                            }
-                                            Rectangle { horizontal-stretch: 1; }
-                                            FluentButton {
-                                                icon: @image-url("../assets/icons/x.svg");
-                                                has-icon: true;
-                                                icon-only: true;
-                                                btn-height: 26px;
-                                                clicked => { root.layout-popover-open = false; }
                                             }
                                         }
                                     }
@@ -1195,79 +1342,84 @@ export component AppWindow inherits Window {
                                         }
                                     }
 
-                                    // MODO TARJETAS (grid dinámico por columnas)
+                                    // MODO TARJETAS (grid dinámico y responsivo sin solapamientos)
                                     if (root.dashboard-view-mode == "cards" && root.devices.length > 0) : VerticalLayout {
-                                        spacing: 10px;
-                                        for item[idx] in root.devices : HorizontalLayout {
-                                            visible: Math.mod(idx, root.effective-columns) == 0;
-                                            height: Math.mod(idx, root.effective-columns) == 0
-                                                ? (root.card-size == "compact" ? 156px : (root.card-size == "large" ? 210px : 182px))
-                                                : 0px;
-                                            spacing: 10px;
+                                        spacing: 0px;
+                                        for item[idx] in root.devices : Rectangle {
+                                            visible: Math.mod(idx, views-area.active-columns) == 0;
+                                            height: Math.mod(idx, views-area.active-columns) == 0 ? (views-area.card-row-height + 10px) : 0px;
 
-                                            DeviceCard {
-                                                horizontal-stretch: 1;
-                                                item: root.devices[idx];
-                                                size-mode: root.card-size;
-                                                selected: root.inspector.visible && root.inspector.id == root.devices[idx].id;
-                                                open-inspector => {
-                                                    root.inspector-confirm-delete = false;
-                                                    root.select-device(root.devices[idx].id);
-                                                }
-                                                open-terminal => { root.open-terminal-for(root.devices[idx].id); }
-                                            }
+                                            if (Math.mod(idx, views-area.active-columns) == 0) : HorizontalLayout {
+                                                x: 0px;
+                                                y: 0px;
+                                                width: parent.width;
+                                                height: views-area.card-row-height;
+                                                spacing: 10px;
 
-                                            if (root.effective-columns >= 2 && idx + 1 < root.devices.length) : DeviceCard {
-                                                horizontal-stretch: 1;
-                                                item: root.devices[idx + 1];
-                                                size-mode: root.card-size;
-                                                selected: root.inspector.visible && root.inspector.id == root.devices[idx + 1].id;
-                                                open-inspector => {
-                                                    root.inspector-confirm-delete = false;
-                                                    root.select-device(root.devices[idx + 1].id);
+                                                DeviceCard {
+                                                    horizontal-stretch: 1;
+                                                    item: root.devices[idx];
+                                                    size-mode: root.card-size;
+                                                    selected: root.inspector.visible && root.inspector.id == root.devices[idx].id;
+                                                    open-inspector => {
+                                                        root.inspector-confirm-delete = false;
+                                                        root.select-device(root.devices[idx].id);
+                                                    }
+                                                    open-terminal => { root.open-terminal-for(root.devices[idx].id); }
                                                 }
-                                                open-terminal => { root.open-terminal-for(root.devices[idx + 1].id); }
-                                            }
-                                            if (root.effective-columns >= 2 && idx + 1 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
 
-                                            if (root.effective-columns >= 3 && idx + 2 < root.devices.length) : DeviceCard {
-                                                horizontal-stretch: 1;
-                                                item: root.devices[idx + 2];
-                                                size-mode: root.card-size;
-                                                selected: root.inspector.visible && root.inspector.id == root.devices[idx + 2].id;
-                                                open-inspector => {
-                                                    root.inspector-confirm-delete = false;
-                                                    root.select-device(root.devices[idx + 2].id);
+                                                if (views-area.active-columns >= 2 && idx + 1 < root.devices.length) : DeviceCard {
+                                                    horizontal-stretch: 1;
+                                                    item: root.devices[idx + 1];
+                                                    size-mode: root.card-size;
+                                                    selected: root.inspector.visible && root.inspector.id == root.devices[idx + 1].id;
+                                                    open-inspector => {
+                                                        root.inspector-confirm-delete = false;
+                                                        root.select-device(root.devices[idx + 1].id);
+                                                    }
+                                                    open-terminal => { root.open-terminal-for(root.devices[idx + 1].id); }
                                                 }
-                                                open-terminal => { root.open-terminal-for(root.devices[idx + 2].id); }
-                                            }
-                                            if (root.effective-columns >= 3 && idx + 2 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
+                                                if (views-area.active-columns >= 2 && idx + 1 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
 
-                                            if (root.effective-columns >= 4 && idx + 3 < root.devices.length) : DeviceCard {
-                                                horizontal-stretch: 1;
-                                                item: root.devices[idx + 3];
-                                                size-mode: root.card-size;
-                                                selected: root.inspector.visible && root.inspector.id == root.devices[idx + 3].id;
-                                                open-inspector => {
-                                                    root.inspector-confirm-delete = false;
-                                                    root.select-device(root.devices[idx + 3].id);
+                                                if (views-area.active-columns >= 3 && idx + 2 < root.devices.length) : DeviceCard {
+                                                    horizontal-stretch: 1;
+                                                    item: root.devices[idx + 2];
+                                                    size-mode: root.card-size;
+                                                    selected: root.inspector.visible && root.inspector.id == root.devices[idx + 2].id;
+                                                    open-inspector => {
+                                                        root.inspector-confirm-delete = false;
+                                                        root.select-device(root.devices[idx + 2].id);
+                                                    }
+                                                    open-terminal => { root.open-terminal-for(root.devices[idx + 2].id); }
                                                 }
-                                                open-terminal => { root.open-terminal-for(root.devices[idx + 3].id); }
-                                            }
-                                            if (root.effective-columns >= 4 && idx + 3 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
+                                                if (views-area.active-columns >= 3 && idx + 2 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
 
-                                            if (root.effective-columns >= 5 && idx + 4 < root.devices.length) : DeviceCard {
-                                                horizontal-stretch: 1;
-                                                item: root.devices[idx + 4];
-                                                size-mode: root.card-size;
-                                                selected: root.inspector.visible && root.inspector.id == root.devices[idx + 4].id;
-                                                open-inspector => {
-                                                    root.inspector-confirm-delete = false;
-                                                    root.select-device(root.devices[idx + 4].id);
+                                                if (views-area.active-columns >= 4 && idx + 3 < root.devices.length) : DeviceCard {
+                                                    horizontal-stretch: 1;
+                                                    item: root.devices[idx + 3];
+                                                    size-mode: root.card-size;
+                                                    selected: root.inspector.visible && root.inspector.id == root.devices[idx + 3].id;
+                                                    open-inspector => {
+                                                        root.inspector-confirm-delete = false;
+                                                        root.select-device(root.devices[idx + 3].id);
+                                                    }
+                                                    open-terminal => { root.open-terminal-for(root.devices[idx + 3].id); }
                                                 }
-                                                open-terminal => { root.open-terminal-for(root.devices[idx + 4].id); }
+                                                if (views-area.active-columns >= 4 && idx + 3 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
+
+                                                if (views-area.active-columns >= 5 && idx + 4 < root.devices.length) : DeviceCard {
+                                                    horizontal-stretch: 1;
+                                                    item: root.devices[idx + 4];
+                                                    size-mode: root.card-size;
+                                                    selected: root.inspector.visible && root.inspector.id == root.devices[idx + 4].id;
+                                                    open-inspector => {
+                                                        root.inspector-confirm-delete = false;
+                                                        root.select-device(root.devices[idx + 4].id);
+                                                    }
+                                                    open-terminal => { root.open-terminal-for(root.devices[idx + 4].id); }
+                                                }
+                                                if (views-area.active-columns >= 5 && idx + 4 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
                                             }
-                                            if (root.effective-columns >= 5 && idx + 4 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
                                         }
                                     }
 
@@ -1473,9 +1625,9 @@ export component AppWindow inherits Window {
 
                                             // Nodos enriquecidos con icono SVG y estado
                                             for node in root.topo-nodes : Rectangle {
-                                                x: clamp((node.x / 960px) * parent.width - 95px, 8px, parent.width - 198px);
+                                                x: clamp((node.x / 960px) * parent.width - 99px, 6px, parent.width - 204px);
                                                 y: (node.y / 460px) * parent.height - 30px;
-                                                width: 190px;
+                                                width: 198px;
                                                 height: 60px;
                                                 border-radius: 8px;
                                                 border-width: (root.inspector.visible && root.inspector.id == node.device-id) || node-ta.has-hover ? 2px : 1.5px;
@@ -1491,11 +1643,11 @@ export component AppWindow inherits Window {
                                                 }
 
                                                 HorizontalLayout {
-                                                    padding-left: 8px;
-                                                    padding-right: 8px;
+                                                    padding-left: 7px;
+                                                    padding-right: 7px;
                                                     padding-top: 6px;
                                                     padding-bottom: 6px;
-                                                    spacing: 7px;
+                                                    spacing: 6px;
 
                                                     VerticalLayout {
                                                         alignment: center;
@@ -1735,6 +1887,7 @@ export component AppWindow inherits Window {
                                 height: parent.height;
 
                                 VerticalLayout {
+                                    width: max(320px, views-area.width - 10px);
                                     padding: 16px;
                                     spacing: 12px;
                                     alignment: start;
@@ -1891,6 +2044,7 @@ export component AppWindow inherits Window {
                                 height: parent.height;
 
                                 VerticalLayout {
+                                    width: max(320px, views-area.width - 10px);
                                     padding: 16px;
                                     spacing: 12px;
                                     alignment: start;
@@ -1965,6 +2119,7 @@ export component AppWindow inherits Window {
                                                 spacing: 5px;
                                                 Text { text: "Material de fondo (DWM nativo en Windows 11)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
                                                 HorizontalLayout {
+                                                    alignment: start;
                                                     spacing: 6px;
                                                     FluentButton { label: "Sólido"; active: root.window-material == "solid"; btn-height: 28px; clicked => { root.set-material("solid"); } }
                                                     FluentButton { label: "Translúcido suave (Mica)"; active: root.window-material == "mica_soft"; btn-height: 28px; clicked => { root.set-material("mica_soft"); } }

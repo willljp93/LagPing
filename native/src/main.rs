@@ -1545,7 +1545,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut r = rt.borrow_mut();
             let op = r.state.settings.overlay_opacity_pct;
             r.push_toast(
-                EventSeverity::Warning,
+                EventSeverity::Info,
                 "Alerta de prueba · MikroTik Core CCR".into(),
                 format!("Opacidad flotante actual: {}% · Se cierra sola en 4 s.", op),
             );

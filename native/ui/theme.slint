@@ -35,7 +35,7 @@ export global Theme {
 
     out property <float> overlay-alpha: high-contrast
         ? 1.0
-        : clamp(overlay-opacity-pct / 100.0, 0.72, 1.0);
+        : clamp(overlay-opacity-pct / 100.0, 0.50, 1.0);
 
     out property <color> bg: dark ? #12161d : #f1f4f8;
     out property <brush> window-bg: (native-backdrop-active && material-mode != "solid")
@@ -79,7 +79,7 @@ export global Theme {
     out property <color> ok: dark ? #4ade80 : #0f7b4f;
     out property <color> warn: dark ? #fbbf24 : #b45309;
     out property <color> err: dark ? #f87171 : #b91c1c;
-    out property <color> info: dark ? #60cdff : #0067c0;
+    out property <color> info: accent;
     out property <color> err-soft: dark ? #3d1d22 : #fee2e2;
     out property <color> ok-soft: dark ? #153425 : #dcfce7;
     out property <color> warn-soft: dark ? #382a13 : #fef3c7;
@@ -583,14 +583,14 @@ export component FluentToastCard inherits Rectangle {
     in property <string> detail;
     callback dismiss();
 
-    height: max(60px, toast-body.preferred-height);
+    height: max(64px, toast-body.preferred-height);
     border-radius: 8px;
     border-width: 1px;
-    border-color: Theme.border-strong;
+    border-color: Theme.status-color(root.severity-key).with-alpha(0.65);
     background: Theme.overlay;
     clip: true;
 
-    // Banda lateral de severidad
+    // Banda lateral de severidad / acento
     Rectangle {
         x: 0px;
         y: 0px;
@@ -603,8 +603,8 @@ export component FluentToastCard inherits Rectangle {
         width: parent.width;
         padding-left: 13px;
         padding-right: 8px;
-        padding-top: 9px;
-        padding-bottom: 9px;
+        padding-top: 10px;
+        padding-bottom: 10px;
         spacing: 9px;
 
         VerticalLayout {
