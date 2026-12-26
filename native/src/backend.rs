@@ -2862,7 +2862,7 @@ mod tests {
     #[test]
     fn accent_with_system_rgb_computes_contrast() {
         let acc_dark = resolve_accent_with_system(AccentPresetId::Auto, ThemeMode::Dark, Some((255, 140, 0)));
-        assert_eq!(acc_dark.label, "Automático (Windows)");
+        assert_eq!(acc_dark.label, "Automático");
         assert!(acc_dark.hex.starts_with('#'));
         assert_eq!(acc_dark.hex.len(), 7);
         let acc_light = resolve_accent_with_system(AccentPresetId::Auto, ThemeMode::Light, Some((255, 220, 40)));
@@ -3122,7 +3122,7 @@ mod tests {
                 ts: now,
             }],
         );
-        assert_eq!(evs[0].title, "Fallo de resolución DNS");
+        assert_eq!(evs[0].title, "Error de DNS");
         let dom = st.devices.iter().find(|d| d.id == "dev-dom-dns").unwrap();
         let (_, lbl) = visual_status(dom, false);
         assert_eq!(lbl, "Sin respuesta (DNS)");
