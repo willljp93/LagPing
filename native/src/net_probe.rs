@@ -103,7 +103,7 @@ fn probe_icmp_ipv4_once(ipv4: Ipv4Addr) -> Option<f64> {
 
     unsafe {
         let handle = IcmpCreateFile();
-        if handle == INVALID_HANDLE_VALUE || handle == 0 {
+        if handle == INVALID_HANDLE_VALUE || handle.is_null() {
             return None;
         }
 
