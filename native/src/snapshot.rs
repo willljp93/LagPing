@@ -167,7 +167,7 @@ pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
     rt.push_toast(
         EventSeverity::Warning,
         "Latencia elevada · UBNT Enlace Almacén Sur".into(),
-        "Ping remoto hacia 8.8.8.8 superó 95 ms (cierre automático en 4 s).".into(),
+        "Hacia 8.8.8.8 superó 95 ms (se cierra en 4 s).".into(),
     );
     for (theme, suffix, bg_rgb) in [
         (ThemeMode::Dark, "oscuro", (18, 22, 29)),

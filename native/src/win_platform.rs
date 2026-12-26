@@ -26,20 +26,20 @@ pub fn parse_dwm_argb(value: u32) -> (u8, u8, u8) {
     (r, g, b)
 }
 
-/// Abre el diálogo nativo para guardar un respaldo JSON.
+/// Abre el diálogo del sistema para guardar una copia de configuración.
 pub fn pick_save_json_path(default_name: &str) -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Exportar respaldo JSON de LagPing")
-        .add_filter("Respaldo JSON", &["json"])
+        .set_title("Exportar copia de configuración")
+        .add_filter("Copia de configuración", &["json"])
         .set_file_name(default_name)
         .save_file()
 }
 
-/// Abre el diálogo nativo para seleccionar un archivo JSON a importar.
+/// Abre el diálogo del sistema para seleccionar una copia de configuración.
 pub fn pick_open_json_path() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Importar respaldo JSON de LagPing")
-        .add_filter("Respaldo JSON", &["json"])
+        .set_title("Importar copia de configuración")
+        .add_filter("Copia de configuración", &["json"])
         .pick_file()
 }
 

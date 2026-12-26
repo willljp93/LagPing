@@ -342,13 +342,13 @@ pub fn external_status_key(s: ExternalCheckStatus) -> &'static str {
 
 pub fn external_status_label(s: ExternalCheckStatus) -> &'static str {
     match s {
-        ExternalCheckStatus::Disabled => "Comprobación deshabilitada",
-        ExternalCheckStatus::Unavailable => "Comprobación no disponible",
-        ExternalCheckStatus::PendingSsh => "Pendiente de SSH",
-        ExternalCheckStatus::InsufficientData => "Sin datos suficientes",
+        ExternalCheckStatus::Disabled => "Deshabilitada",
+        ExternalCheckStatus::Unavailable => "No disponible",
+        ExternalCheckStatus::PendingSsh => "Requiere SSH",
+        ExternalCheckStatus::InsufficientData => "Sin datos",
         ExternalCheckStatus::Ok => "En línea",
         ExternalCheckStatus::Degraded => "Latencia elevada",
-        ExternalCheckStatus::Failed => "Conectividad externa fallida",
+        ExternalCheckStatus::Failed => "Sin salida externa",
     }
 }
 
@@ -462,10 +462,10 @@ pub fn sanitize_device_for_capabilities(dev: &mut NetworkDevice) {
 #[allow(dead_code)]
 pub fn fault_mode_label(f: FaultMode) -> &'static str {
     match f {
-        FaultMode::None => "Operación normal",
-        FaultMode::HighLatency => "Simular latencia alta",
-        FaultMode::PacketLoss => "Simular pérdida de paquetes",
-        FaultMode::Offline => "Simular caída total",
+        FaultMode::None => "Normal",
+        FaultMode::HighLatency => "Latencia alta",
+        FaultMode::PacketLoss => "Pérdida de paquetes",
+        FaultMode::Offline => "Caído",
     }
 }
 
@@ -481,9 +481,9 @@ pub fn severity_label(s: EventSeverity) -> &'static str {
 pub fn window_material_label(m: WindowMaterial) -> &'static str {
     match m {
         WindowMaterial::Solid => "Sólido",
-        WindowMaterial::MicaSoft => "Translúcido suave",
-        WindowMaterial::Acrylic => "Cristal esmerilado",
-        WindowMaterial::TranslucentStrong => "Translúcido intenso",
+        WindowMaterial::MicaSoft => "Translúcido",
+        WindowMaterial::Acrylic => "Cristal",
+        WindowMaterial::TranslucentStrong => "Intenso",
     }
 }
 
@@ -597,7 +597,7 @@ pub fn resolve_accent_with_system(
                 hex: rgb_to_hex(main.0, main.1, main.2),
                 soft_hex: rgb_to_hex(soft.0, soft.1, soft.2),
                 contrast_hex: contrast_hex_for(main),
-                label: "Automático (Windows)".to_string(),
+                label: "Automático".to_string(),
             };
         }
     }
@@ -608,9 +608,9 @@ pub fn resolve_accent_with_system(
             soft_hex: if dark { "#1b3547" } else { "#e6f1fb" }.to_string(),
             contrast_hex: if dark { "#11161d" } else { "#ffffff" }.to_string(),
             label: if preset == AccentPresetId::Auto {
-                "Automático (Azul Windows)"
+                "Automático (azul)"
             } else {
-                "Azul Windows"
+                "Azul"
             }
             .to_string(),
         },
@@ -897,15 +897,13 @@ fn compute_metrics_from_history(
         0.0
     };
 
-    let cpu_pct = if fault_mode == FaultMode::Offline || !caps.supports_credentials {
+    let supports_sys_metrics = matches!(device_type, DeviceType::Mikrotik | DeviceType::Ubnt);
+    let cpu_pct = if fault_mode == FaultMode::Offline || !supports_sys_metrics {
         None
     } else {
         let base = match device_type {
             DeviceType::Mikrotik => 14,
-            DeviceType::Switch => 9,
             DeviceType::Ubnt => 28,
-            DeviceType::ApWifi => 22,
-            DeviceType::Pc => 19,
             _ => 0,
         };
         let extra = if fault_mode == FaultMode::HighLatency { 16 } else { 0 };
@@ -962,7 +960,9 @@ fn compute_metrics_from_history(
             None
         },
         cpu_pct,
-        uptime_text: if fault_mode == FaultMode::Offline {
+        uptime_text: if !supports_sys_metrics {
+            "—".to_string()
+        } else if fault_mode == FaultMode::Offline {
             "0m".to_string()
         } else {
             prev_uptime.to_string()
@@ -1140,27 +1140,27 @@ pub fn create_initial_state() -> AppState {
             id: "cred-mikrotik".into(),
             name: "RouterOS Monitoreo".into(),
             username: "lagping_ro".into(),
-            notes: "Perfil de solo lectura compartido para routers y switches MikroTik.".into(),
+            notes: "Perfil compartido para routers y switches MikroTik.".into(),
         },
         CredentialProfile {
             id: "cred-ubnt".into(),
             name: "Ubiquiti airOS / UniFi".into(),
             username: "ubnt_ro".into(),
-            notes: "Perfil compartido para antenas punto a punto y AP Ubiquiti.".into(),
+            notes: "Perfil compartido para antenas y AP Ubiquiti.".into(),
         },
     ];
 
     let iv = settings.poll_interval_sec;
     let devices = vec![
-        seed_device("dev-wan-1", "Fibra ISP Principal", "1.1.1.1", DeviceType::Wan, "grp-core", None, ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, "default", "WAN1 · Fibra", 85.0, 120.0, "Enlace salida", "Anycast", "Sondeo directo de salida a Internet asociado al borde principal.", FaultMode::None, "—", now, iv, &mut rng),
-        seed_device("dev-mk-core", "MikroTik Core CCR", "192.168.88.1", DeviceType::Mikrotik, "grp-core", Some("dev-wan-1"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", true, "WAN1", "", 15.0, 85.0, "CCR2004-16G-2S+", "RouterOS 7.16.1", "Router de borde principal. Comprobación externa configurada por interfaz WAN1.", FaultMode::None, "42d 11h 18m", now, iv, &mut rng),
-        seed_device("dev-sw-main", "Switch Principal Rack A", "192.168.88.2", DeviceType::Switch, "grp-core", Some("dev-mk-core"), ProtocolType::ApiMikrotik, 8728, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "8.8.8.8", false, "default", "", 12.0, 90.0, "CRS326-24G-2S+RM", "RouterOS 7.15.3", "Distribuye troncales hacia enlaces exteriores, AP Wi-Fi y estaciones.", FaultMode::None, "64d 03h 52m", now, iv, &mut rng),
-        seed_device("dev-ubnt-torre", "UBNT PtP Torre Norte", "10.10.20.11", DeviceType::Ubnt, "grp-wisp", Some("dev-mk-core"), ProtocolType::ApiUbnt, 443, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", true, "default", "", 25.0, 95.0, "LiteBeam 5AC Gen2", "airOS WA.v8.7.11", "Enlace troncal punto a punto hacia edificio anexo (señal -58 dBm).", FaultMode::None, "19d 21h 04m", now, iv, &mut rng),
-        seed_device("dev-ubnt-sur", "UBNT Enlace Almacén Sur", "10.10.20.14", DeviceType::Ubnt, "grp-wisp", Some("dev-ubnt-torre"), ProtocolType::Ssh, 22, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "8.8.8.8", true, "default", "", 28.0, 95.0, "NanoStation 5AC Loco", "airOS WA.v8.7.11", "Estación receptora con interferencia moderada en horas pico.", FaultMode::HighLatency, "7d 09h 31m", now, iv, &mut rng),
-        seed_device("dev-ap-oficina", "AP Wi-Fi Oficina Central", "192.168.88.21", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::Ssh, 22, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", false, "default", "", 20.0, 90.0, "UniFi U6 Pro", "6.6.73", "Cobertura principal 2.4/5 GHz en planta baja.", FaultMode::None, "31d 14h 22m", now, iv, &mut rng),
-        seed_device("dev-ap-patio", "AP Wi-Fi Terraza / Patio", "192.168.88.22", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", false, "default", "", 20.0, 90.0, "MikroTik cAP ax", "RouterOS 7.16.1", "Revisión pendiente de conector PoE exterior.", FaultMode::Offline, "0m", now, iv, &mut rng),
-        seed_device("dev-pc-admin", "PC Administración", "192.168.88.105", DeviceType::Pc, "grp-hosts", Some("dev-sw-main"), ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, "default", "", 25.0, 95.0, "Windows 11 Pro", "24H2", "Equipo principal de escritorio desde donde se supervisa la red.", FaultMode::None, "3d 06h 15m", now, iv, &mut rng),
-        seed_device("dev-dom-dns", "Cloudflare DNS (Dominio)", "one.one.one.one", DeviceType::DomainTarget, "grp-hosts", Some("dev-wan-1"), ProtocolType::Icmp, 0, "", CredentialMode::None, None, "", false, "default", "", 80.0, 120.0, "Destino DNS", "Anycast", "Comprueba resolución DNS y conectividad ICMP desde este equipo.", FaultMode::None, "—", now, iv, &mut rng),
+        seed_device("dev-wan-1", "Fibra ISP Principal", "1.1.1.1", DeviceType::Wan, "grp-core", None, ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, "default", "WAN1 · Fibra", 85.0, 120.0, "Enlace salida", "Anycast", "Enlace directo de salida a Internet.", FaultMode::None, "—", now, iv, &mut rng),
+        seed_device("dev-mk-core", "MikroTik Core CCR", "192.168.88.1", DeviceType::Mikrotik, "grp-core", Some("dev-wan-1"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", true, "WAN1", "", 15.0, 85.0, "CCR2004-16G-2S+", "RouterOS 7.16.1", "Router principal con comprobación externa por WAN1.", FaultMode::None, "42d 11h 18m", now, iv, &mut rng),
+        seed_device("dev-sw-main", "Switch Principal Rack A", "192.168.88.2", DeviceType::Switch, "grp-core", Some("dev-mk-core"), ProtocolType::ApiMikrotik, 8728, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "8.8.8.8", false, "default", "", 12.0, 90.0, "CRS326-24G-2S+RM", "RouterOS 7.15.3", "Switch principal hacia enlaces exteriores, AP Wi-Fi y PCs.", FaultMode::None, "64d 03h 52m", now, iv, &mut rng),
+        seed_device("dev-ubnt-torre", "UBNT PtP Torre Norte", "10.10.20.11", DeviceType::Ubnt, "grp-wisp", Some("dev-mk-core"), ProtocolType::ApiUbnt, 443, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", true, "default", "", 25.0, 95.0, "LiteBeam 5AC Gen2", "airOS WA.v8.7.11", "Enlace punto a punto hacia edificio anexo (señal -58 dBm).", FaultMode::None, "19d 21h 04m", now, iv, &mut rng),
+        seed_device("dev-ubnt-sur", "UBNT Enlace Almacén Sur", "10.10.20.14", DeviceType::Ubnt, "grp-wisp", Some("dev-ubnt-torre"), ProtocolType::Ssh, 22, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "8.8.8.8", true, "default", "", 28.0, 95.0, "NanoStation 5AC Loco", "airOS WA.v8.7.11", "Receptor con interferencia en horas pico.", FaultMode::HighLatency, "7d 09h 31m", now, iv, &mut rng),
+        seed_device("dev-ap-oficina", "AP Wi-Fi Oficina Central", "192.168.88.21", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::Ssh, 22, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", false, "default", "", 20.0, 90.0, "UniFi U6 Pro", "6.6.73", "Cobertura 2.4/5 GHz en planta baja.", FaultMode::None, "31d 14h 22m", now, iv, &mut rng),
+        seed_device("dev-ap-patio", "AP Wi-Fi Terraza / Patio", "192.168.88.22", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", false, "default", "", 20.0, 90.0, "MikroTik cAP ax", "RouterOS 7.16.1", "Pendiente revisar conector exterior.", FaultMode::Offline, "0m", now, iv, &mut rng),
+        seed_device("dev-pc-admin", "PC Administración", "192.168.88.105", DeviceType::Pc, "grp-hosts", Some("dev-sw-main"), ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, "default", "", 25.0, 95.0, "Windows 11 Pro", "24H2", "Equipo principal de supervisión.", FaultMode::None, "3d 06h 15m", now, iv, &mut rng),
+        seed_device("dev-dom-dns", "Cloudflare DNS (Dominio)", "one.one.one.one", DeviceType::DomainTarget, "grp-hosts", Some("dev-wan-1"), ProtocolType::Icmp, 0, "", CredentialMode::None, None, "", false, "default", "", 80.0, 120.0, "Destino DNS", "Anycast", "Comprueba resolución DNS e ICMP.", FaultMode::None, "—", now, iv, &mut rng),
     ];
 
     let events = vec![
@@ -1282,7 +1282,7 @@ pub fn run_poll_cycle(
                     } else {
                         "Sin respuesta local".to_string()
                     },
-                    format!("{} no responde (100% pérdida local).", device.host),
+                    format!("{} no responde (100% pérdida).", device.host),
                 ),
                 DeviceStatus::Degraded => (
                     EventSeverity::Warning,
@@ -1493,7 +1493,7 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
                 DeviceStatus::Offline => (
                     EventSeverity::Critical,
                     if res.dns_error.is_some() {
-                        "Fallo de resolución DNS".to_string()
+                        "Error de DNS".to_string()
                     } else if caps.is_wan_connection {
                         "Conexión WAN sin respuesta".to_string()
                     } else {
@@ -1502,7 +1502,7 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
                     if let Some(err) = &res.dns_error {
                         err.clone()
                     } else {
-                        format!("{} no responde por {} (100% pérdida local).", device.host, method_tag)
+                        format!("{} no responde por {} (100% pérdida).", device.host, method_tag)
                     },
                 ),
                 DeviceStatus::Degraded => (
@@ -1510,7 +1510,7 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
                     get_diagnosis_label_for_mode(device, false)
                         .unwrap_or_else(|| "Latencia o pérdida elevada".to_string()),
                     format!(
-                        "{} ({}): {} · Pérdida local {:.0}%",
+                        "{} ({}): {} · Pérdida {:.0}%",
                         caps.local_label,
                         method_tag,
                         format_ms(sample.local_ms),
@@ -2108,6 +2108,7 @@ pub fn build_line_path_commands(
     cmds.trim().to_string()
 }
 
+#[allow(dead_code)]
 pub fn build_dashed_line_path_commands(
     samples: &[LatencySample],
     use_internet: bool,
@@ -2179,6 +2180,7 @@ pub fn build_dashed_line_path_commands(
 }
 
 /// Genera rectángulos verticales para barras de pérdida de paquetes (local o externa).
+#[allow(dead_code)]
 pub fn build_loss_bars_path(
     samples: &[LatencySample],
     width: f32,
@@ -2520,7 +2522,7 @@ pub fn execute_terminal_command(device: &NetworkDevice, raw_cmd: &str) -> Vec<Te
         lines.push(TerminalLine {
             id: format!("term-{}-h", ts),
             kind: TerminalLineKind::Info,
-            text: "Comandos simulados: ping, /ping, /system resource print, /interface print, mca-status, traceroute, uptime, clear".into(),
+            text: "Comandos de prueba: ping, /ping, /system resource print, /interface print, mca-status, traceroute, uptime, clear".into(),
             ts,
         });
         return lines;
@@ -2649,7 +2651,7 @@ pub fn execute_terminal_command(device: &NetworkDevice, raw_cmd: &str) -> Vec<Te
     lines.push(TerminalLine {
         id: format!("term-{}-unk", ts),
         kind: TerminalLineKind::Error,
-        text: format!("Comando no reconocido en modo simulación: \"{}\". Escribe \"help\".", cmd),
+        text: format!("Comando no reconocido: \"{}\". Escribe \"help\".", cmd),
         ts,
     });
     lines
@@ -2691,12 +2693,12 @@ pub fn build_export_json(state: &AppState) -> Result<String, String> {
         events: state.events.clone(),
         settings: state.settings.clone(),
     };
-    serde_json::to_string_pretty(&payload).map_err(|e| format!("Error al serializar JSON: {}", e))
+    serde_json::to_string_pretty(&payload).map_err(|e| format!("No se pudo generar la copia: {}", e))
 }
 
 pub fn parse_import_json(raw: &str) -> Result<AppState, String> {
     let parsed: SerializableExport =
-        serde_json::from_str(raw).map_err(|e| format!("JSON inválido: {}", e))?;
+        serde_json::from_str(raw).map_err(|e| format!("Archivo inválido: {}", e))?;
     if parsed.groups.is_empty() {
         return Err("El archivo debe incluir al menos un grupo.".to_string());
     }

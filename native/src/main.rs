@@ -57,7 +57,7 @@ impl AppRuntime {
         let init_lines = vec![TerminalLine {
             id: "term-init".to_string(),
             kind: TerminalLineKind::Info,
-            text: "Consola SSH simulada lista · Escribe \"help\" o pulsa un comando rápido."
+            text: "Consola de prueba lista · Escribe \"help\" o elige un comando rápido."
                 .to_string(),
             ts: backend::now_ms(),
         }];
@@ -212,7 +212,7 @@ fn nav_key(n: NavSection) -> (&'static str, &'static str) {
     match n {
         NavSection::Dashboard => ("dashboard", "Equipos"),
         NavSection::Topology => ("topology", "Topología"),
-        NavSection::Terminal => ("terminal", "Terminal SSH"),
+        NavSection::Terminal => ("terminal", "Consola"),
         NavSection::Events => ("events", "Eventos"),
         NavSection::Settings => ("settings", "Ajustes"),
     }
@@ -324,7 +324,7 @@ fn tray_tooltip(rt: &AppRuntime) -> String {
         sum.online,
         sum.degraded + sum.offline,
         if rt.state.settings.monitoring_active {
-            "Sondeo activo"
+            "Monitoreo activo"
         } else {
             "En pausa"
         }
@@ -427,13 +427,13 @@ fn build_picker_options(
             ("Grupo del elemento", String::new(), items)
         }
         "form_parent" => {
-            let mut items = vec![opt("", "Raíz (sin nodo padre)")];
+            let mut items = vec![opt("", "Sin equipo principal")];
             for d in &rt.state.devices {
                 if rt.editing_device_id.as_deref() != Some(d.id.as_str()) {
                     items.push(opt(&d.id, &format!("{} ({})", d.name, d.host)));
                 }
             }
-            ("Vínculo / nodo padre (Topología)", String::new(), items)
+            ("Equipo principal", String::new(), items)
         }
         "form_protocol" => {
             let dt = parse_device_type(form_type_id);
@@ -459,7 +459,7 @@ fn build_picker_options(
             {
                 items.push(opt(trimmed, trimmed));
             }
-            ("Interfaz de salida (MikroTik)", trimmed.to_string(), items)
+            ("Interfaz de salida", trimmed.to_string(), items)
         }
         "form_cred_profile" => {
             let items = rt
@@ -468,7 +468,7 @@ fn build_picker_options(
                 .iter()
                 .map(|p| opt(&p.id, &format!("{} (@{})", p.name, p.username)))
                 .collect();
-            ("Perfil de credenciales", String::new(), items)
+            ("Perfil de acceso", String::new(), items)
         }
         _ => ("", String::new(), Vec::new()),
     }
@@ -591,17 +591,17 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
             };
             let method = d.metrics.local_probe_method.trim();
             let origin = if caps.is_wan_connection {
-                "Sondeo directo desde LagPing".to_string()
+                "Directo hacia destino externo".to_string()
             } else if caps.is_domain_target {
                 if method.is_empty() {
-                    "DNS + Ping desde LagPing".to_string()
+                    "DNS + ICMP".to_string()
                 } else {
-                    format!("DNS + {} desde LagPing", method)
+                    format!("DNS + {}", method)
                 }
             } else if method.is_empty() {
-                "Desde LagPing hacia el elemento".to_string()
+                "Desde este equipo".to_string()
             } else {
-                format!("Local ({}) desde LagPing", method)
+                format!("Local ({})", method)
             };
             DeviceCardItem {
                 id: SharedString::from(d.id.as_str()),
@@ -743,7 +743,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 status_text: SharedString::from(if has_sec {
                     "Clave en sesión"
                 } else {
-                    "Sin clave en RAM"
+                    "Sin contraseña"
                 }),
                 has_secret: has_sec,
             }
@@ -892,8 +892,8 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                     cred.profile_name.as_deref().unwrap_or("—"),
                     cred.username
                 ),
-                CredentialMode::Custom => format!("Credencial propia ({})", cred.username),
-                CredentialMode::None => "Sin credenciales asignadas".to_string(),
+                CredentialMode::Custom => format!("Acceso propio ({})", cred.username),
+                CredentialMode::None => "Sin acceso".to_string(),
             };
             ui.set_term_device_id(SharedString::from(dev.id.as_str()));
             ui.set_term_device_name(SharedString::from(dev.name.as_str()));
@@ -964,8 +964,8 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                     cred.profile_name.as_deref().unwrap_or("Compartido"),
                     cred.username
                 ),
-                CredentialMode::Custom => format!("Propia ({})", cred.username),
-                CredentialMode::None => "Sin credenciales".to_string(),
+                CredentialMode::Custom => format!("Propio ({})", cred.username),
+                CredentialMode::None => "Sin acceso".to_string(),
             };
             let dns_info = if let Some(ref err) = d.metrics.last_dns_error {
                 format!("Error DNS: {}", err)
@@ -976,17 +976,17 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
             };
             let method = d.metrics.local_probe_method.trim();
             let origin = if caps.is_wan_connection {
-                "Sondeo directo desde LagPing hacia destino externo".to_string()
+                "Directo hacia destino externo".to_string()
             } else if caps.is_domain_target {
                 if method.is_empty() {
-                    "Resolución DNS y comprobación ICMP desde LagPing".to_string()
+                    "DNS e ICMP desde este equipo".to_string()
                 } else {
-                    format!("Resolución DNS + {} desde LagPing", method)
+                    format!("DNS + {} desde este equipo", method)
                 }
             } else if method.is_empty() {
-                "Desde LagPing hacia el elemento".to_string()
+                "Desde este equipo".to_string()
             } else {
-                format!("Local ({}) desde LagPing hacia el elemento", method)
+                format!("Local ({}) desde este equipo", method)
             };
             let ext_checked_txt = d
                 .metrics
@@ -1075,7 +1075,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                         && ext_active
                         && d.metrics.internet_ms.is_none()
                     {
-                        "Pendiente de SSH real".to_string()
+                        "Requiere SSH".to_string()
                     } else if ext_active {
                         format!(
                             "{} / {} / {}",
@@ -1284,8 +1284,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     backend::save_state(&r.state);
                     r.push_toast(
                         EventSeverity::Info,
-                        "Destino WAN actualizado".into(),
-                        format!("Predeterminado: {}", v),
+                        "Destino externo actualizado".into(),
+                        format!("Por defecto: {}", v),
                     );
                 }
                 "form_type" => {
@@ -1501,7 +1501,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let w = weak_ui.clone();
         ui.on_set_overlay_opacity(move |v| {
             let mut r = rt.borrow_mut();
-            r.state.settings.overlay_opacity_pct = v.clamp(50, 100);
+            r.state.settings.overlay_opacity_pct = v.clamp(40, 100);
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
@@ -1657,8 +1657,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let (cnt, _evs) = backend::poll_group(&mut r.state, gid.as_str(), &mut rng);
                 r.push_toast(
                     EventSeverity::Info,
-                    "Sondeo de grupo completado".into(),
-                    format!("Se consultaron {} equipos del grupo.", cnt),
+                    "Comprobación de grupo lista".into(),
+                    format!("Se revisaron {} equipos.", cnt),
                 );
                 backend::save_state(&r.state);
             } else {
@@ -1673,14 +1673,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if dispatched > 0 {
                     r.push_toast(
                         EventSeverity::Info,
-                        "Sondeo real de grupo".into(),
-                        format!("Enviando 3 sondas a {} equipos del grupo…", dispatched),
+                        "Comprobando grupo".into(),
+                        format!("Probando {} equipos…", dispatched),
                     );
                 } else if r.poll_rx.is_some() {
                     r.push_toast(
                         EventSeverity::Info,
-                        "Sondeo en curso".into(),
-                        "Espera a que finalice el ciclo actual.".into(),
+                        "Comprobación en curso".into(),
+                        "Espera a que termine la actual.".into(),
                     );
                 }
             }
@@ -1774,8 +1774,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 } else {
                     r.push_toast(
                         EventSeverity::Info,
-                        "Sondeo simulado completado".to_string(),
-                        "Métricas duales actualizadas.".to_string(),
+                        "Prueba completada".to_string(),
+                        "Datos actualizados.".to_string(),
                     );
                 }
                 backend::save_state(&r.state);
@@ -1789,17 +1789,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if dispatched > 0 {
                     r.push_toast(
                         EventSeverity::Info,
-                        "Sondeo real iniciado".to_string(),
-                        format!(
-                            "Enviando 3 sondas ICMP/TCP a {} equipo(s)…",
-                            dispatched
-                        ),
+                        "Comprobando equipos".to_string(),
+                        format!("Probando {} equipo(s)…", dispatched),
                     );
                 } else if r.poll_rx.is_some() {
                     r.push_toast(
                         EventSeverity::Info,
-                        "Sondeo en curso".to_string(),
-                        "Espera un momento a que termine el lote actual.".to_string(),
+                        "Comprobación en curso".to_string(),
+                        "Espera a que termine la actual.".to_string(),
                     );
                 } else {
                     r.push_toast(
@@ -1848,7 +1845,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.push_toast(
                 EventSeverity::Info,
                 "Alerta de prueba · MikroTik Core CCR".into(),
-                format!("Opacidad flotante actual: {}% · Se cierra sola en 4 s.", op),
+                format!("Opacidad actual: {}% · Se cierra en 4 s.", op),
             );
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
@@ -1913,8 +1910,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if !r.state.settings.simulation_mode {
                 r.push_toast(
                     EventSeverity::Info,
-                    "Disponible solo en simulación".into(),
-                    "Activa \"Modo simulación\" en Ajustes para probar fallos.".into(),
+                    "Solo en modo de prueba".into(),
+                    "Activa \"Modo de prueba\" en Ajustes para simular fallos.".into(),
                 );
                 if let Some(u) = w.upgrade() {
                     sync_ui_from_state(&u, &r);
@@ -1958,7 +1955,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.push_toast(
                 EventSeverity::Info,
                 "Equipo eliminado".into(),
-                "Se actualizó la topología automáticamente.".into(),
+                "Topología actualizada.".into(),
             );
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
@@ -2362,11 +2359,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     r.push_toast(
                         EventSeverity::Info,
                         if edit_id.is_empty() {
-                            "Perfil de credenciales creado".into()
+                            "Perfil creado".into()
                         } else {
                             "Perfil actualizado".into()
                         },
-                        "Las contraseñas permanecen solo en memoria.".into(),
+                        "Las contraseñas no se guardan al cerrar.".into(),
                     );
                     backend::save_state(&r.state);
                     sync_ui_from_state(&u, &r);
@@ -2388,7 +2385,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.push_toast(
                 EventSeverity::Info,
                 "Perfil eliminado".into(),
-                "Los equipos asociados pasaron a Sin credenciales.".into(),
+                "Los equipos asociados pasaron a Sin acceso.".into(),
             );
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
@@ -2543,8 +2540,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.state.settings.global_warn_internet_ms = wn;
             r.push_toast(
                 EventSeverity::Info,
-                "Umbrales globales actualizados".into(),
-                format!("Local: {:.0} ms · WAN: {:.0} ms", l, wn),
+                "Límites globales actualizados".into(),
+                format!("Local: {:.0} ms · Externa: {:.0} ms", l, wn),
             );
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
@@ -2564,8 +2561,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Ok(()) => {
                         r.push_toast(
                             EventSeverity::Recovery,
-                            "Respaldo JSON exportado".into(),
-                            format!("Guardado sin contraseñas en {}", path.display()),
+                            "Copia exportada".into(),
+                            format!("Guardada sin contraseñas en {}", path.display()),
                         );
                     }
                     Err(err) => {
@@ -2596,8 +2593,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let dev_count = r.state.devices.len();
                         r.push_toast(
                             EventSeverity::Recovery,
-                            "Respaldo JSON importado".into(),
-                            format!("{} equipos cargados (vuelve a ingresar claves si aplica).", dev_count),
+                            "Copia importada".into(),
+                            format!("{} equipos cargados (reingresa contraseñas si aplica).", dev_count),
                         );
                         backend::save_state(&r.state);
                     }
@@ -2626,19 +2623,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = backend::run_poll_cycle(&mut r.state, None, &mut rng);
                 r.push_toast(
                     EventSeverity::Info,
-                    "Modo simulación activo".into(),
-                    "Se muestran datos ficticios para pruebas y capturas.".into(),
+                    "Modo de prueba activo".into(),
+                    "Mostrando datos de ejemplo.".into(),
                 );
             } else {
                 backend::clear_metrics_for_real_mode(&mut r.state);
                 let dispatched = start_real_poll_wave(&mut r, None, false);
                 r.push_toast(
                     EventSeverity::Info,
-                    "Sondeo real activo".into(),
+                    "Monitoreo en vivo activo".into(),
                     if dispatched > 0 {
-                        format!("Enviando 3 sondas ICMP/TCP a {} equipos…", dispatched)
+                        format!("Probando {} equipos…", dispatched)
                     } else {
-                        "WAN pendiente de integración SSH real.".into()
+                        "El enlace externo requiere SSH.".into()
                     },
                 );
             }
@@ -2664,8 +2661,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.filter = DeviceFilter::default();
             r.push_toast(
                 EventSeverity::Info,
-                "Datos demo restablecidos".into(),
-                "Modo simulación activado para conservar los datos de ejemplo.".into(),
+                "Datos de ejemplo restablecidos".into(),
+                "Modo de prueba activado.".into(),
             );
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
@@ -2741,8 +2738,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         } else if manual {
                             r.push_toast(
                                 EventSeverity::Info,
-                                "Sondeo real completado".into(),
-                                format!("{} equipo(s) actualizados (ICMP/TCP).", results.len()),
+                                "Comprobación completada".into(),
+                                format!("{} equipo(s) actualizados.", results.len()),
                             );
                         }
                         if !evs.is_empty() || manual {
@@ -2846,8 +2843,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let mut r = rt.borrow_mut();
                         r.push_toast(
                             EventSeverity::Info,
-                            "Alerta de prueba · Bandeja Windows".into(),
-                            "Notificación activada desde la zona de notificaciones.".into(),
+                            "Alerta de prueba".into(),
+                            "Notificación enviada desde la bandeja del sistema.".into(),
                         );
                         if let Some(u) = w.upgrade() {
                             let _ = u.show();

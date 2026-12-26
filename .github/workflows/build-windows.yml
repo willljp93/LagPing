@@ -55,10 +55,22 @@ jobs:
           Get-ChildItem artifacts/screenshots | Select-Object Name, Length
 
       - name: Compilar instalador Windows (Inno Setup)
-        uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
-        with:
-          path: native/packaging/lagping.iss
-          options: /O+
+        shell: pwsh
+        run: |
+          $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          $iscc = if ($cmd) { $cmd.Source } else { $null }
+          if (-not $iscc) {
+            $defaultPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultPath) {
+              $iscc = $defaultPath
+            } else {
+              choco install innosetup --yes --no-progress
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $iscc = $defaultPath
+            }
+          }
+          & $iscc /O+ "native/packaging/lagping.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Subir instalador Windows (.exe)
         uses: actions/upload-artifact@v6

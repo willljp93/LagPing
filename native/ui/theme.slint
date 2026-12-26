@@ -9,64 +9,152 @@ export global Theme {
     in-out property <int> surface-tint-pct: 55;
     in-out property <int> overlay-opacity-pct: 90;
     in-out property <string> material-mode: "mica_soft";
-    in-out property <string> material-label: "Translúcido suave";
+    in-out property <string> material-label: "Translúcido";
     in-out property <bool> native-backdrop-active: false;
 
     in-out property <color> accent: #60cdff;
     in-out property <color> accent-soft: #1b3547;
     in-out property <color> accent-contrast: #11161d;
 
-    // Opacidades dinámicas controladas por los controles deslizantes de Ajustes
-    out property <float> tint-alpha: material-mode == "solid"
+    // Opacidades dinámicas controladas por material activo y los dos controles de Ajustes
+    out property <bool> is-solid: material-mode == "solid" || high-contrast;
+
+    out property <float> tint-alpha: is-solid
         ? 1.0
         : (native-backdrop-active
             ? (material-mode == "acrylic"
-                ? clamp(surface-tint-pct / 100.0 * 0.72 + 0.16, 0.28, 0.88)
+                ? clamp(surface-tint-pct / 100.0 * 0.62 + 0.10, 0.16, 0.78)
                 : (material-mode == "translucent_strong"
-                    ? clamp(surface-tint-pct / 100.0 * 0.56 + 0.12, 0.20, 0.72)
-                    : clamp(surface-tint-pct / 100.0 * 0.68 + 0.22, 0.34, 0.92)))
+                    ? clamp(surface-tint-pct / 100.0 * 0.56 + 0.08, 0.14, 0.70)
+                    : clamp(surface-tint-pct / 100.0 * 0.68 + 0.18, 0.24, 0.90)))
+            : (material-mode == "acrylic"
+                ? clamp(surface-tint-pct / 100.0 * 0.26 + 0.62, 0.62, 0.88)
+                : (material-mode == "translucent_strong"
+                    ? clamp(surface-tint-pct / 100.0 * 0.28 + 0.54, 0.54, 0.82)
+                    : clamp(surface-tint-pct / 100.0 * 0.18 + 0.78, 0.78, 0.96))));
+
+    out property <float> card-alpha: is-solid
+        ? 1.0
+        : (material-mode == "acrylic"
+            ? clamp(tint-alpha + 0.02, 0.20, 0.86)
             : (material-mode == "translucent_strong"
-                ? clamp(surface-tint-pct / 100.0 * 0.20 + 0.76, 0.76, 0.96)
-                : clamp(surface-tint-pct / 100.0 * 0.16 + 0.82, 0.82, 0.98)));
+                ? clamp(tint-alpha + 0.04, 0.18, 0.80)
+                : clamp(tint-alpha + 0.07, 0.30, 0.92)));
 
-    out property <float> card-alpha: material-mode == "solid" || high-contrast
+    out property <float> sub-alpha: is-solid
         ? 1.0
-        : clamp(tint-alpha + 0.12, 0.58, 0.97);
+        : clamp(card-alpha - 0.04, 0.18, 0.90);
 
-    out property <float> overlay-alpha: high-contrast
+    out property <float> overlay-alpha: is-solid
         ? 1.0
-        : clamp(overlay-opacity-pct / 100.0, 0.50, 1.0);
+        : (material-mode == "acrylic"
+            ? clamp(overlay-opacity-pct / 100.0 * 0.90, 0.40, 0.94)
+            : (material-mode == "translucent_strong"
+                ? clamp(overlay-opacity-pct / 100.0 * 0.92, 0.40, 0.95)
+                : clamp(overlay-opacity-pct / 100.0, 0.40, 1.0)));
 
     out property <color> bg: dark ? #12161d : #f1f4f8;
-    out property <brush> window-bg: (native-backdrop-active && material-mode != "solid")
-        ? (dark ? #12161d : #eef2f7).with-alpha(tint-alpha * 0.76)
-        : (material-mode == "solid"
-            ? bg
-            : (dark ? #131923 : #e9eff7).with-alpha(tint-alpha));
 
-    out property <brush> mica-bg: dark
-        ? (high-contrast ? #161b24 : (#171c25).with-alpha(clamp(tint-alpha + 0.04, 0.32, 0.96)))
-        : (high-contrast ? #f7f9fc : (#edf1f6).with-alpha(clamp(tint-alpha + 0.04, 0.38, 0.96)));
+    out property <brush> window-bg: is-solid
+        ? bg
+        : (material-mode == "acrylic"
+            ? (dark
+                ? @linear-gradient(155deg, (#1b2432).with-alpha(tint-alpha * 0.74) 0%, (#10151d).with-alpha(tint-alpha * 0.82) 100%)
+                : @linear-gradient(155deg, (#f8fbff).with-alpha(tint-alpha * 0.76) 0%, (#e4ecf6).with-alpha(tint-alpha * 0.84) 100%))
+            : (material-mode == "translucent_strong"
+                ? (dark
+                    ? @linear-gradient(160deg, accent.with-alpha(0.08 + tint-alpha * 0.04) 0%, (#0d1219).with-alpha(tint-alpha * 0.78) 65%)
+                    : @linear-gradient(160deg, accent.with-alpha(0.06 + tint-alpha * 0.03) 0%, (#e6edf7).with-alpha(tint-alpha * 0.80) 65%))
+                : (dark ? #12161d : #eef2f7).with-alpha(native-backdrop-active ? tint-alpha * 0.78 : tint-alpha)));
 
-    out property <brush> surface: dark
-        ? (high-contrast ? #1c232f : (#1b222d).with-alpha(card-alpha))
-        : (high-contrast ? #ffffff : (#ffffff).with-alpha(card-alpha));
+    out property <brush> mica-bg: is-solid
+        ? (dark ? #161b24 : #f7f9fc)
+        : (material-mode == "acrylic"
+            ? (dark ? #19212d : #f4f8fd).with-alpha(clamp(tint-alpha + 0.03, 0.22, 0.90))
+            : (material-mode == "translucent_strong"
+                ? (dark ? #131822 : #e9eff8).with-alpha(clamp(tint-alpha + 0.02, 0.18, 0.86))
+                : (dark ? #171c25 : #edf1f6).with-alpha(clamp(tint-alpha + 0.05, 0.28, 0.94))));
 
-    out property <brush> surface-alt: dark
-        ? (#232b38).with-alpha(material-mode == "solid" ? 1.0 : 0.90)
-        : (#e9eef5).with-alpha(material-mode == "solid" ? 1.0 : 0.92);
+    out property <brush> surface: is-solid
+        ? (dark ? #1c232f : #ffffff)
+        : (material-mode == "acrylic"
+            ? (dark
+                ? @linear-gradient(180deg, (#252f3f).with-alpha(card-alpha) 0%, (#1a222f).with-alpha(clamp(card-alpha - 0.04, 0.16, 0.86)) 100%)
+                : @linear-gradient(180deg, (#ffffff).with-alpha(clamp(card-alpha + 0.04, 0.26, 0.92)) 0%, (#f1f6fc).with-alpha(card-alpha) 100%))
+            : (material-mode == "translucent_strong"
+                ? (dark
+                    ? @linear-gradient(180deg, (#1e2736).with-alpha(card-alpha) 0%, (#131924).with-alpha(clamp(card-alpha - 0.03, 0.16, 0.82)) 100%)
+                    : @linear-gradient(180deg, (#f8fbff).with-alpha(card-alpha) 0%, (#e7eef7).with-alpha(card-alpha) 100%))
+                : (dark
+                    ? @linear-gradient(180deg, (#1f2734).with-alpha(card-alpha) 0%, (#1a212c).with-alpha(card-alpha) 100%)
+                    : @linear-gradient(180deg, (#ffffff).with-alpha(card-alpha) 0%, (#f6f9fd).with-alpha(card-alpha) 100%))));
 
-    out property <color> surface-hover: dark ? #2a3444 : #dfe7f1;
-    out property <brush> overlay: dark
-        ? (#181f2a).with-alpha(overlay-alpha)
-        : (#ffffff).with-alpha(overlay-alpha);
-    out property <color> scrim: dark ? #070a10b8 : #0f172a66;
+    out property <brush> surface-alt: is-solid
+        ? (dark ? #232b38 : #e9eef5)
+        : (dark ? #242d3b : #e7edf5).with-alpha(sub-alpha);
+
+    out property <brush> surface-hover: is-solid
+        ? (dark ? #2a3444 : #dfe7f1)
+        : (dark ? #303c4e : #dce5f1).with-alpha(clamp(card-alpha + 0.08, 0.36, 0.95));
+
+    out property <brush> input-bg: is-solid
+        ? (dark ? #141a24 : #ffffff)
+        : (dark ? #101620 : #ffffff).with-alpha(clamp(card-alpha + 0.03, 0.26, 0.92));
+
+    out property <brush> chart-well-bg: is-solid
+        ? (dark ? #11161f : #edf2f7)
+        : (dark ? #0e131b : #e6edf5).with-alpha(clamp(card-alpha * 0.88, 0.20, 0.86));
+
+    out property <brush> terminal-bg: is-solid
+        ? #0c1017
+        : (#0c1017).with-alpha(clamp(card-alpha + 0.06, 0.45, 0.96));
+
+    out property <brush> terminal-header-bg: is-solid
+        ? #141a24
+        : (#141a24).with-alpha(clamp(sub-alpha + 0.06, 0.40, 0.94));
+
+    out property <brush> overlay: is-solid
+        ? (dark ? #181f2a : #ffffff)
+        : (material-mode == "acrylic"
+            ? (dark
+                ? @linear-gradient(165deg, (#253041).with-alpha(overlay-alpha) 0%, (#161d28).with-alpha(clamp(overlay-alpha - 0.05, 0.38, 0.95)) 100%)
+                : @linear-gradient(165deg, (#ffffff).with-alpha(clamp(overlay-alpha + 0.04, 0.42, 0.96)) 0%, (#edf3fa).with-alpha(overlay-alpha) 100%))
+            : (material-mode == "translucent_strong"
+                ? (dark
+                    ? @linear-gradient(165deg, (#1d2635).with-alpha(overlay-alpha) 0%, (#101620).with-alpha(overlay-alpha) 100%)
+                    : @linear-gradient(165deg, (#f7faff).with-alpha(overlay-alpha) 0%, (#e4ecf6).with-alpha(overlay-alpha) 100%))
+                : (dark ? #1b2330 : #fcfdff).with-alpha(overlay-alpha)));
+
+    out property <brush> overlay-header-bg: is-solid
+        ? (dark ? #232b38 : #edf2f7)
+        : (dark ? #263142 : #e9eff7).with-alpha(clamp(overlay-alpha * 0.78, 0.30, 0.92));
+
+    out property <color> scrim: dark ? #06090f99 : #0f172a52;
+    out property <color> scrim-light: dark ? #06090f66 : #0f172a33;
+
+    out property <color> border-specular: is-solid
+        ? transparent
+        : (material-mode == "acrylic"
+            ? (dark ? #ffffff36 : #ffffffc0)
+            : (material-mode == "translucent_strong"
+                ? accent.with-alpha(dark ? 0.34 : 0.28)
+                : (dark ? #ffffff1a : #ffffff88)));
+
     out property <color> border: dark
-        ? (high-contrast ? #475569 : #2e3848)
-        : (high-contrast ? #64748b : #d3dce7);
+        ? (high-contrast ? #475569 : (material-mode == "acrylic" ? #ffffff24 : (material-mode == "translucent_strong" ? #4a5b7688 : #2e3848)))
+        : (high-contrast ? #64748b : (material-mode == "acrylic" ? #ffffff99 : (material-mode == "translucent_strong" ? #94a3b888 : #d3dce7)));
+
     out property <color> border-strong: dark
-        ? (high-contrast ? #64748b : #414e63)
-        : (high-contrast ? #475569 : #aebccf);
+        ? (high-contrast ? #64748b : (material-mode == "acrylic" ? #ffffff38 : (material-mode == "translucent_strong" ? accent.with-alpha(0.42) : #414e63)))
+        : (high-contrast ? #475569 : (material-mode == "acrylic" ? #64748b66 : (material-mode == "translucent_strong" ? accent.with-alpha(0.42) : #aebccf)));
+
+    out property <color> border-overlay: is-solid
+        ? border-strong
+        : (material-mode == "acrylic"
+            ? (dark ? #ffffff3c : #ffffffcc)
+            : (material-mode == "translucent_strong"
+                ? accent.with-alpha(dark ? 0.45 : 0.40)
+                : border-strong));
 
     out property <color> text: dark ? #f1f5f9 : #0f172a;
     out property <color> text-muted: dark
@@ -140,6 +228,7 @@ export component FluentButton inherits Rectangle {
 
     height: root.btn-height;
     min-width: root.icon-only ? root.btn-height : inner.preferred-width;
+    max-width: root.icon-only ? root.btn-height : 10000px;
     border-radius: 6px;
     border-width: 1px;
     border-color: root.disabled ? Theme.border
@@ -157,8 +246,22 @@ export component FluentButton inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
+    if (root.icon-only && root.has-icon) : Image {
+        x: (parent.width - root.icon-size) / 2;
+        y: (parent.height - root.icon-size) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: root.icon;
+        image-fit: contain;
+        colorize: root.primary ? Theme.accent-contrast
+            : (root.danger ? Theme.err : (root.active ? Theme.accent : Theme.text-muted));
+    }
+
     inner := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
         alignment: center;
+        visible: !root.icon-only;
         spacing: (root.has-icon || root.has-swatch) && !root.icon-only && root.label != "" ? 6px : 0px;
         padding-left: root.icon-only ? 0px : root.pad-x;
         padding-right: root.icon-only ? 0px : root.pad-x;
@@ -175,7 +278,7 @@ export component FluentButton inherits Rectangle {
             }
         }
 
-        if (root.has-icon) : VerticalLayout {
+        if (root.has-icon && !root.icon-only) : VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
@@ -212,9 +315,11 @@ export component FluentSliderRow inherits VerticalLayout {
     in-out property <int> value: 50;
     in property <int> min-val: 0;
     in property <int> max-val: 100;
+    in property <bool> disabled: false;
     callback value-changed(int);
 
     spacing: 4px;
+    opacity: root.disabled ? 0.48 : 1.0;
 
     HorizontalLayout {
         Text {
@@ -225,8 +330,8 @@ export component FluentSliderRow inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         Text {
-            text: root.value + "%";
-            color: Theme.accent;
+            text: root.disabled ? "100% (fijo)" : (root.value + "%");
+            color: root.disabled ? Theme.text-subtle : Theme.accent;
             font-size: Theme.fs-sm;
             font-weight: 700;
         }
@@ -249,13 +354,13 @@ export component FluentSliderRow inherits VerticalLayout {
             x: 0;
             height: 4px;
             border-radius: 2px;
-            background: Theme.accent;
-            width: parent.width * clamp((root.value - root.min-val) / max(1, root.max-val - root.min-val), 0, 1);
+            background: root.disabled ? Theme.text-subtle : Theme.accent;
+            width: parent.width * (root.disabled ? 1.0 : clamp((root.value - root.min-val) / max(1, root.max-val - root.min-val), 0, 1));
         }
 
         Rectangle {
             y: 2px;
-            x: clamp(parent.width * ((root.value - root.min-val) / max(1, root.max-val - root.min-val)) - 9px, 0px, parent.width - 18px);
+            x: clamp(parent.width * (root.disabled ? 1.0 : ((root.value - root.min-val) / max(1, root.max-val - root.min-val))) - 9px, 0px, parent.width - 18px);
             width: 18px;
             height: 18px;
             border-radius: 9px;
@@ -269,19 +374,22 @@ export component FluentSliderRow inherits VerticalLayout {
                 width: 10px;
                 height: 10px;
                 border-radius: 5px;
-                background: Theme.accent;
+                background: root.disabled ? Theme.text-subtle : Theme.accent;
             }
         }
 
         slider-ta := TouchArea {
-            mouse-cursor: pointer;
+            enabled: !root.disabled;
+            mouse-cursor: root.disabled ? default : pointer;
             pointer-event(ev) => {
-                if (self.pressed) {
+                if (!root.disabled && self.pressed) {
                     root.update-from-x(self.mouse-x);
                 }
             }
             clicked => {
-                root.update-from-x(self.mouse-x);
+                if (!root.disabled) {
+                    root.update-from-x(self.mouse-x);
+                }
             }
         }
     }
@@ -331,7 +439,7 @@ export component FluentTextInput inherits Rectangle {
     border-radius: 6px;
     border-width: 1px;
     border-color: ti.has-focus ? Theme.accent : Theme.border;
-    background: root.disabled ? Theme.surface-alt : (Theme.dark ? #141a24 : #ffffff);
+    background: root.disabled ? Theme.surface-alt : Theme.input-bg;
     opacity: root.disabled ? 0.65 : 1.0;
     clip: true;
 
@@ -407,7 +515,7 @@ export component FluentTextInput inherits Rectangle {
 
 export component FluentPasswordInput inherits Rectangle {
     in-out property <string> text: "";
-    in property <string> placeholder-text: "Solo en memoria de sesión";
+    in property <string> placeholder-text: "Solo en esta sesión";
     in property <length> input-height: 32px;
     in-out property <bool> revealed: false;
     callback edited(string);
@@ -416,7 +524,7 @@ export component FluentPasswordInput inherits Rectangle {
     border-radius: 6px;
     border-width: 1px;
     border-color: ti.has-focus ? Theme.accent : Theme.border;
-    background: Theme.dark ? #141a24 : #ffffff;
+    background: Theme.input-bg;
     clip: true;
 
     if (root.text == "") : Text {
@@ -477,7 +585,7 @@ export component FluentTextArea inherits Rectangle {
     border-radius: 6px;
     border-width: 1px;
     border-color: ti.has-focus ? Theme.accent : Theme.border;
-    background: Theme.dark ? #141a24 : #ffffff;
+    background: Theme.input-bg;
     clip: true;
 
     if (root.text == "") : Text {
@@ -534,7 +642,7 @@ export component FluentCheckBox inherits Rectangle {
                 border-radius: 4px;
                 border-width: 1px;
                 border-color: root.checked ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border);
-                background: root.checked ? Theme.accent : (Theme.dark ? #141a24 : #ffffff);
+                background: root.checked ? Theme.accent : Theme.input-bg;
 
                 if (root.checked) : Image {
                     width: 12px;
@@ -654,9 +762,20 @@ export component FluentToastCard inherits Rectangle {
     height: max(64px, toast-body.preferred-height);
     border-radius: 8px;
     border-width: 1px;
-    border-color: Theme.status-color(root.severity-key).with-alpha(0.65);
+    border-color: Theme.is-solid
+        ? Theme.status-color(root.severity-key).with-alpha(0.70)
+        : Theme.border-overlay;
     background: Theme.overlay;
     clip: true;
+
+    // Borde especular superior Fluent (Mica / Acrylic / Mica Alt)
+    if (!Theme.is-solid) : Rectangle {
+        x: 4px;
+        y: 0px;
+        width: parent.width - 4px;
+        height: 1px;
+        background: Theme.border-specular;
+    }
 
     // Banda lateral de severidad / acento
     Rectangle {
