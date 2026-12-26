@@ -121,11 +121,12 @@ pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
         }
     }
 
-    // Captura extra: Modal Añadir equipo completo (oscuro y claro)
+    // Captura extra: Modal Añadir elemento a la red completo (oscuro y claro)
     rt.active_nav = NavSection::Dashboard;
     ui.set_device_modal_edit(false);
     ui.set_form_name("MikroTik Torre Norte".into());
     ui.set_form_host("10.10.20.2".into());
+    ui.set_form_type_id("mikrotik".into());
     ui.set_form_type_label("MikroTik".into());
     ui.set_form_group_label("Enlaces UBNT".into());
     ui.set_form_parent_label("MikroTik Core CCR".into());
@@ -135,7 +136,15 @@ pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
     ui.set_form_model("RB5009UG+S+IN".into());
     ui.set_form_cred_mode("shared".into());
     ui.set_form_cred_profile_label("RouterOS Monitoreo (@lagping_ro)".into());
+    ui.set_form_remote_supported(true);
+    ui.set_form_interface_supported(true);
+    ui.set_form_creds_supported(true);
+    ui.set_form_is_wan(false);
+    ui.set_form_is_domain(false);
     ui.set_form_supports_wan(true);
+    ui.set_form_outbound_interface("WAN1".into());
+    ui.set_form_outbound_interface_label("WAN1".into());
+    ui.set_form_wan_interface_label("".into());
     ui.set_form_wan_target("1.1.1.1".into());
     ui.set_form_warn_local("25".into());
     ui.set_form_warn_wan("90".into());

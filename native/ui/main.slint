@@ -218,9 +218,12 @@ component DeviceCard inherits Rectangle {
     property <length> gap: 5px * root.density;
     property <length> icon-box: root.size-mode == "compact" ? (24px * root.density) : (28px * root.density);
     property <length> icon-sz: root.size-mode == "compact" ? (14px * root.density) : (16px * root.density);
-    property <length> spark-h: root.size-mode == "compact"
-        ? max(30px, 36px * root.density)
-        : (root.size-mode == "large" ? max(44px, 58px * root.density) : max(36px, 46px * root.density));
+    property <length> spark-single-h: root.size-mode == "compact"
+        ? max(28px, 34px * root.density)
+        : (root.size-mode == "large" ? max(48px, 60px * root.density) : max(38px, 48px * root.density));
+    property <length> spark-dual-h: root.size-mode == "compact"
+        ? max(18px, 22px * root.density)
+        : (root.size-mode == "large" ? max(30px, 38px * root.density) : max(24px, 30px * root.density));
 
     height: root.card-height;
     border-radius: 8px;
@@ -238,7 +241,7 @@ component DeviceCard inherits Rectangle {
         padding: root.pad;
         spacing: root.gap;
 
-        // Encabezado con icono de tipo de equipo y estado
+        // Encabezado con icono de tipo de elemento y estado
         HorizontalLayout {
             spacing: 7px * root.density;
             min-width: 0px;
@@ -251,7 +254,9 @@ component DeviceCard inherits Rectangle {
                     border-radius: 6px;
                     background: root.item.status-key == "offline"
                         ? Theme.err-soft
-                        : (root.item.status-key == "degraded" ? Theme.warn-soft : Theme.surface-alt);
+                        : ((root.item.status-key == "degraded" || root.item.status-key == "external_failed")
+                            ? Theme.warn-soft
+                            : Theme.surface-alt);
 
                     Image {
                         x: (root.icon-box - root.icon-sz) / 2;
@@ -278,7 +283,11 @@ component DeviceCard inherits Rectangle {
                     overflow: elide;
                 }
                 if (root.size-mode != "compact") : Text {
-                    text: root.item.host + " · " + root.item.type-label + (root.item.port-text != "" ? (" :" + root.item.port-text) : "");
+                    text: root.item.is-wan-connection
+                        ? ((root.item.wan-interface-label != "" ? (root.item.wan-interface-label + " · ") : "") + root.item.host)
+                        : (root.item.is-domain-target
+                            ? (root.item.host + (root.item.dns-info-text != "" ? (" · " + root.item.dns-info-text) : ""))
+                            : (root.item.host + " · " + root.item.type-label + (root.item.supports-ssh && root.item.port-text != "" ? (" :" + root.item.port-text) : "")));
                     color: Theme.text-subtle;
                     font-size: 10.5px * root.eff-scale;
                     overflow: elide;
@@ -304,12 +313,13 @@ component DeviceCard inherits Rectangle {
                         font-size: 10.5px * root.eff-scale;
                         font-weight: 700;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
             }
         }
 
-        // Métricas duales (Local + Internet)
+        // Métricas adaptadas dinámicamente según las comprobaciones activas
         HorizontalLayout {
             spacing: 10px * root.density;
             min-width: 0px;
@@ -318,7 +328,7 @@ component DeviceCard inherits Rectangle {
                 spacing: 0px;
                 min-width: 0px;
                 Text {
-                    text: "LOCAL";
+                    text: root.item.local-label;
                     color: Theme.text-subtle;
                     font-size: (root.size-mode == "compact" ? 9.5px : 10px) * root.eff-scale;
                     font-weight: 600;
@@ -326,7 +336,9 @@ component DeviceCard inherits Rectangle {
                 }
                 Text {
                     text: root.item.local-ms-text;
-                    color: root.item.status-key == "offline" ? Theme.err : Theme.text;
+                    color: root.item.status-key == "offline"
+                        ? Theme.err
+                        : (root.item.is-wan-connection ? Theme.accent : Theme.text);
                     font-size: (root.size-mode == "large" ? 16.5px : (root.size-mode == "compact" ? 13.5px : 14.5px)) * root.eff-scale;
                     font-weight: 700;
                     overflow: elide;
@@ -340,24 +352,25 @@ component DeviceCard inherits Rectangle {
                 }
             }
 
-            VerticalLayout {
+            // Bloque externo: solo visible cuando el equipo soporta y tiene activo el ping remoto
+            if (root.item.dual-charts) : VerticalLayout {
                 spacing: 0px;
                 min-width: 0px;
                 Text {
-                    text: root.item.supports-wan ? ("WAN " + root.item.wan-target) : "INTERNET";
+                    text: "Latencia externa" + (root.density >= 0.88 && root.item.outbound-interface-label != "" && root.item.outbound-interface-label != "Ruta predeterminada" ? (" (" + root.item.outbound-interface-label + ")") : "");
                     color: Theme.text-subtle;
                     font-size: (root.size-mode == "compact" ? 9.5px : 10px) * root.eff-scale;
                     font-weight: 600;
                     overflow: elide;
                 }
                 Text {
-                    text: root.item.supports-wan ? root.item.wan-ms-text : "—";
-                    color: root.item.supports-wan ? Theme.accent : Theme.text-subtle;
+                    text: root.item.wan-ms-text;
+                    color: root.item.external-status-key == "external_failed" ? Theme.warn : Theme.accent;
                     font-size: (root.size-mode == "large" ? 16.5px : (root.size-mode == "compact" ? 13.5px : 14.5px)) * root.eff-scale;
                     font-weight: 700;
                     overflow: elide;
                 }
-                if (root.size-mode == "large" && root.item.supports-wan) : Text {
+                if (root.size-mode == "large") : Text {
                     text: root.item.min-avg-max-wan;
                     color: Theme.text-subtle;
                     font-family: "Consolas";
@@ -368,7 +381,31 @@ component DeviceCard inherits Rectangle {
 
             Rectangle { horizontal-stretch: 1; min-width: 0px; }
 
-            if (root.size-mode != "compact" && root.item.diagnosis != "" && root.density >= 0.88) : VerticalLayout {
+            // Estado pendiente de SSH cuando el ping remoto está habilitado en modo real
+            if (root.size-mode != "compact" && !root.item.dual-charts && root.item.external-status-key == "pending_ssh") : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    border-radius: 4px;
+                    background: Theme.surface-alt;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    height: max(20px, 14px * root.eff-scale + 6px);
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        Text {
+                            text: "Externa: pendiente SSH";
+                            color: Theme.text-subtle;
+                            font-size: 10px * root.eff-scale;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            if (root.size-mode != "compact" && root.item.diagnosis != "" && root.density >= 0.86) : VerticalLayout {
                 alignment: center;
                 Rectangle {
                     border-radius: 4px;
@@ -390,29 +427,109 @@ component DeviceCard inherits Rectangle {
             }
         }
 
-        // Sparkline vectorial ocupando el 100% del ancho de la tarjeta
-        Rectangle {
-            height: root.spark-h;
+        // CASO A: Dos mini-gráficas apiladas e independientes (Local arriba, Externa abajo)
+        if (root.item.dual-charts) : VerticalLayout {
+            spacing: 4px;
+            min-width: 0px;
+
+            // Mini-gráfica 1: Latencia local
+            Rectangle {
+                height: root.spark-dual-h;
+                border-radius: 5px;
+                border-width: 1px;
+                border-color: Theme.border.with-alpha(0.6);
+                background: Theme.dark ? #11161f : #edf2f7;
+                clip: true;
+
+                Rectangle { x: 0px; y: parent.height * 0.5; width: parent.width; height: 1px; background: Theme.border.with-alpha(0.32); }
+
+                if (root.item.spark-loss-path != "") : Path {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 180; viewbox-height: 28;
+                    fit: fill;
+                    commands: root.item.spark-loss-path;
+                    fill: Theme.err.with-alpha(0.45);
+                    stroke: transparent;
+                    stroke-width: 0px;
+                }
+
+                if (root.item.spark-local-path != "") : Path {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 180; viewbox-height: 28;
+                    fit: fill;
+                    commands: root.item.spark-local-path;
+                    stroke: Theme.ok;
+                    stroke-width: 1.7px;
+                    fill: transparent;
+                }
+
+                Text {
+                    x: 5px;
+                    y: 2px;
+                    text: "Local" + (root.item.has-loss ? (" · Pérd. " + root.item.loss-text) : "");
+                    color: root.item.has-loss ? Theme.err : Theme.text-subtle;
+                    font-size: 9px * root.eff-scale;
+                    font-weight: 600;
+                }
+            }
+
+            // Mini-gráfica 2: Latencia externa
+            Rectangle {
+                height: root.spark-dual-h;
+                border-radius: 5px;
+                border-width: 1px;
+                border-color: Theme.border.with-alpha(0.6);
+                background: Theme.dark ? #11161f : #edf2f7;
+                clip: true;
+
+                Rectangle { x: 0px; y: parent.height * 0.5; width: parent.width; height: 1px; background: Theme.border.with-alpha(0.32); }
+
+                if (root.item.spark-ext-loss-path != "") : Path {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 180; viewbox-height: 28;
+                    fit: fill;
+                    commands: root.item.spark-ext-loss-path;
+                    fill: Theme.err.with-alpha(0.45);
+                    stroke: transparent;
+                    stroke-width: 0px;
+                }
+
+                if (root.item.spark-wan-path != "") : Path {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 180; viewbox-height: 28;
+                    fit: fill;
+                    commands: root.item.spark-wan-path;
+                    stroke: Theme.accent;
+                    stroke-width: 1.7px;
+                    fill: transparent;
+                }
+
+                Text {
+                    x: 5px;
+                    y: 2px;
+                    text: "Externa → " + root.item.wan-target + (root.item.has-external-loss ? (" · Pérd. " + root.item.external-loss-text) : "");
+                    color: root.item.has-external-loss ? Theme.err : Theme.text-subtle;
+                    font-size: 9px * root.eff-scale;
+                    font-weight: 600;
+                }
+            }
+        }
+
+        // CASO B: Una sola gráfica ocupando todo el espacio disponible (sin columnas vacías ni guiones)
+        if (!root.item.dual-charts) : Rectangle {
+            height: root.spark-single-h;
             border-radius: 5px;
             border-width: 1px;
             border-color: Theme.border.with-alpha(0.6);
             background: Theme.dark ? #11161f : #edf2f7;
             clip: true;
 
-            // Líneas guía sutiles
             Rectangle { x: 0px; y: parent.height * 0.33; width: parent.width; height: 1px; background: Theme.border.with-alpha(0.35); }
             Rectangle { x: 0px; y: parent.height * 0.66; width: parent.width; height: 1px; background: Theme.border.with-alpha(0.35); }
 
-            // Barras de pérdida de paquetes
             if (root.item.spark-loss-path != "") : Path {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                viewbox-x: 0;
-                viewbox-y: 0;
-                viewbox-width: 180;
-                viewbox-height: 44;
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: 180; viewbox-height: 44;
                 fit: fill;
                 commands: root.item.spark-loss-path;
                 fill: Theme.err.with-alpha(0.45);
@@ -420,37 +537,13 @@ component DeviceCard inherits Rectangle {
                 stroke-width: 0px;
             }
 
-            // Línea de latencia Internet / WAN (discontinua generada desde Rust)
-            if (root.item.supports-wan && root.item.spark-wan-path != "") : Path {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                viewbox-x: 0;
-                viewbox-y: 0;
-                viewbox-width: 180;
-                viewbox-height: 44;
-                fit: fill;
-                commands: root.item.spark-wan-path;
-                stroke: Theme.accent;
-                stroke-width: 1.6px;
-                fill: transparent;
-            }
-
-            // Línea de latencia Local (LAN)
             if (root.item.spark-local-path != "") : Path {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                viewbox-x: 0;
-                viewbox-y: 0;
-                viewbox-width: 180;
-                viewbox-height: 44;
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: 180; viewbox-height: 44;
                 fit: fill;
                 commands: root.item.spark-local-path;
-                stroke: Theme.ok;
-                stroke-width: 1.8px;
+                stroke: root.item.is-wan-connection ? Theme.accent : Theme.ok;
+                stroke-width: 1.9px;
                 fill: transparent;
             }
         }
@@ -460,7 +553,9 @@ component DeviceCard inherits Rectangle {
             spacing: 2px;
             min-width: 0px;
             Text {
-                text: "CPU " + root.item.cpu-text + " · Uptime " + root.item.uptime-text
+                text: (root.item.is-wan-connection
+                    ? (root.item.wan-interface-label != "" ? root.item.wan-interface-label : "Conexión directa")
+                    : ("CPU " + root.item.cpu-text + " · Uptime " + root.item.uptime-text))
                     + (root.item.model-text != "" ? (" · " + root.item.model-text) : "");
                 color: Theme.text-muted;
                 font-family: "Consolas";
@@ -475,12 +570,17 @@ component DeviceCard inherits Rectangle {
             }
         }
 
-        // Pie de tarjeta con metadatos y acceso rápido SSH (oculto en Compacta)
+        // Pie de tarjeta con origen/métricas y acceso rápido SSH únicamente cuando el tipo lo soporta
         if (root.size-mode != "compact") : HorizontalLayout {
             spacing: 6px;
             min-width: 0px;
             Text {
-                text: root.item.group-name + (root.density >= 0.88 ? (" · Jitter " + root.item.jitter-text + " · Pérd. " + root.item.loss-text) : "");
+                text: root.item.group-name
+                    + (root.density >= 0.88
+                        ? (root.item.dual-charts
+                            ? (" · " + root.item.local-loss-label + " " + root.item.loss-text + " · Pérd. ext. " + root.item.external-loss-text)
+                            : (" · Jitter " + root.item.jitter-text + " · " + root.item.local-loss-label + " " + root.item.loss-text))
+                        : "");
                 color: Theme.text-subtle;
                 font-size: 10.5px * root.eff-scale;
                 vertical-alignment: center;
@@ -488,7 +588,7 @@ component DeviceCard inherits Rectangle {
                 min-width: 0px;
                 overflow: elide;
             }
-            FluentButton {
+            if (root.item.supports-ssh) : FluentButton {
                 label: root.density < 0.83 ? "" : "SSH";
                 icon: @image-url("../assets/icons/terminal.svg");
                 has-icon: true;
@@ -583,7 +683,9 @@ export component AppWindow inherits Window {
     // Estado de confirmación de borrado de 2 pasos en Inspector
     in-out property <bool> inspector-confirm-delete: false;
 
-    // Modal crear / editar equipo (completo)
+    in-out property <bool> any-dual-card: false;
+
+    // Modal crear / editar elemento (dinámico según capacidades)
     in-out property <bool> device-modal-open: false;
     in-out property <bool> device-modal-edit: false;
     in-out property <string> form-name: "";
@@ -604,6 +706,14 @@ export component AppWindow inherits Window {
     in-out property <string> form-username: "";
     in-out property <string> form-password: "";
     in-out property <bool> form-supports-wan: true;
+    in-out property <bool> form-remote-supported: true;
+    in-out property <bool> form-interface-supported: true;
+    in-out property <bool> form-creds-supported: true;
+    in-out property <bool> form-is-wan: false;
+    in-out property <bool> form-is-domain: false;
+    in-out property <string> form-outbound-interface: "default";
+    in-out property <string> form-outbound-interface-label: "Ruta predeterminada";
+    in-out property <string> form-wan-interface-label: "";
     in-out property <string> form-wan-target: "1.1.1.1";
     in-out property <string> form-warn-local: "40";
     in-out property <string> form-warn-wan: "95";
@@ -967,7 +1077,7 @@ export component AppWindow inherits Window {
                                         clicked => { root.poll-now(""); }
                                     }
                                     FluentButton {
-                                        label: "Añadir equipo";
+                                        label: "Añadir elemento";
                                         icon: @image-url("../assets/icons/plus.svg");
                                         has-icon: true;
                                         primary: true;
@@ -1001,11 +1111,14 @@ export component AppWindow inherits Window {
                             property <length> card-col-width: max(120px, (dash-inner-width - (active-columns - 1) * card-gap) / active-columns);
                             property <float> card-density: clamp(card-col-width / 270px, 0.76, 1.0);
                             property <float> card-font-scale: Theme.text-scale * (card-density < 0.96 ? clamp(card-density + 0.04, 0.78, 1.0) : 1.0);
+                            property <length> dual-extra-h: root.any-dual-card
+                                ? (root.card-size == "compact" ? 16px : (root.card-size == "large" ? 26px : 20px))
+                                : 0px;
                             property <length> card-row-height: root.card-size == "compact"
-                                ? max(102px, 26px * card-density + 50px * card-font-scale + max(30px, 36px * card-density) + 4px)
+                                ? max(106px, 26px * card-density + 50px * card-font-scale + max(30px, 36px * card-density) + 4px + dual-extra-h)
                                 : (root.card-size == "large"
-                                    ? max(210px, 48px * card-density + 128px * card-font-scale + max(44px, 58px * card-density) + 10px)
-                                    : max(152px, 40px * card-density + 82px * card-font-scale + max(36px, 46px * card-density) + 6px));
+                                    ? max(220px, 48px * card-density + 132px * card-font-scale + max(48px, 60px * card-density) + 12px + dual-extra-h)
+                                    : max(160px, 40px * card-density + 86px * card-font-scale + max(38px, 48px * card-density) + 8px + dual-extra-h));
                             property <length> filter-ctrl-height: max(30px, 14px + 16px * Theme.text-scale);
                             property <length> popover-btn-height: max(26px, 12px + 14px * Theme.text-scale);
 
@@ -1049,9 +1162,9 @@ export component AppWindow inherits Window {
                                         }
                                         KpiTile {
                                             horizontal-stretch: 1;
-                                            label: "LATENCIA WAN MEDIA";
+                                            label: "LATENCIA EXTERNA MEDIA";
                                             value: root.summary.avg-wan-text;
-                                            sub: "Equipo ↔ " + root.default-wan-target;
+                                            sub: "Desde equipo hacia destino";
                                             icon: @image-url("../assets/icons/globe.svg");
                                             value-color: Theme.accent;
                                         }
@@ -1083,14 +1196,14 @@ export component AppWindow inherits Window {
                                                 horizontal-stretch: 1;
                                                 label: "LATENCIA LOCAL MEDIA";
                                                 value: root.summary.avg-local-text;
-                                                sub: "LagPing ↔ Equipo";
+                                                sub: "LagPing ↔ Elemento";
                                                 icon: @image-url("../assets/icons/network.svg");
                                             }
                                             KpiTile {
                                                 horizontal-stretch: 1;
-                                                label: "LATENCIA WAN MEDIA";
+                                                label: "LATENCIA EXTERNA MEDIA";
                                                 value: root.summary.avg-wan-text;
-                                                sub: "Equipo ↔ " + root.default-wan-target;
+                                                sub: "Desde equipo hacia destino";
                                                 icon: @image-url("../assets/icons/globe.svg");
                                                 value-color: Theme.accent;
                                             }
@@ -1513,14 +1626,14 @@ export component AppWindow inherits Window {
                                                     padding-left: 12px;
                                                     padding-right: 12px;
                                                     spacing: 8px;
-                                                    Text { text: "EQUIPO"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; horizontal-stretch: 2; vertical-alignment: center; }
-                                                    Text { text: "IP / MÉTODO"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 155px; vertical-alignment: center; }
-                                                    Text { text: "GRUPO"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 135px; vertical-alignment: center; }
-                                                    Text { text: "ESTADO"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 96px; vertical-alignment: center; }
-                                                    Text { text: "LOCAL"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 68px; vertical-alignment: center; }
-                                                    Text { text: "INTERNET"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 72px; vertical-alignment: center; }
-                                                    Text { text: "PÉRDIDA"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 58px; vertical-alignment: center; }
-                                                    Text { text: "ACCIONES"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 76px; vertical-alignment: center; }
+                                                    Text { text: "ELEMENTO"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; horizontal-stretch: 2; vertical-alignment: center; }
+                                                    Text { text: "DESTINO / ORIGEN"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 165px; vertical-alignment: center; }
+                                                    Text { text: "GRUPO"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 125px; vertical-alignment: center; }
+                                                    Text { text: "ESTADO"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 112px; vertical-alignment: center; }
+                                                    Text { text: "LAT. LOCAL"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 72px; vertical-alignment: center; }
+                                                    Text { text: "LAT. EXTERNA"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 82px; vertical-alignment: center; }
+                                                    Text { text: "PÉRD. L / E"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 74px; vertical-alignment: center; }
+                                                    Text { text: "ACCIONES"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 700; width: 68px; vertical-alignment: center; }
                                                 }
                                             }
 
@@ -1560,20 +1673,39 @@ export component AppWindow inherits Window {
                                                     }
 
                                                     Text {
-                                                        text: item.host + " · " + item.protocol-label;
+                                                        text: item.is-wan-connection && item.wan-interface-label != ""
+                                                            ? (item.wan-interface-label + " · " + item.host)
+                                                            : (item.host + " · " + item.type-label);
                                                         color: Theme.text-muted;
                                                         font-size: Theme.fs-xs;
-                                                        width: 155px;
+                                                        width: 165px;
                                                         vertical-alignment: center;
                                                         overflow: elide;
                                                     }
-                                                    Text { text: item.group-name; color: Theme.text-muted; font-size: Theme.fs-xs; width: 135px; vertical-alignment: center; overflow: elide; }
-                                                    Text { text: item.status-label; color: Theme.status-color(item.status-key); font-size: Theme.fs-xs; font-weight: 700; width: 96px; vertical-alignment: center; }
-                                                    Text { text: item.local-ms-text; color: Theme.text; font-size: Theme.fs-sm; font-weight: 600; width: 68px; vertical-alignment: center; }
-                                                    Text { text: item.supports-wan ? item.wan-ms-text : "—"; color: Theme.accent; font-size: Theme.fs-sm; font-weight: 600; width: 72px; vertical-alignment: center; }
-                                                    Text { text: item.loss-text; color: item.has-loss ? Theme.err : Theme.text-muted; font-size: Theme.fs-xs; font-weight: item.has-loss ? 700 : 400; width: 58px; vertical-alignment: center; }
+                                                    Text { text: item.group-name; color: Theme.text-muted; font-size: Theme.fs-xs; width: 125px; vertical-alignment: center; overflow: elide; }
+                                                    Text { text: item.status-label; color: Theme.status-color(item.status-key); font-size: Theme.fs-xs; font-weight: 700; width: 112px; vertical-alignment: center; overflow: elide; }
+                                                    Text { text: item.local-ms-text; color: item.is-wan-connection ? Theme.accent : Theme.text; font-size: Theme.fs-sm; font-weight: 600; width: 72px; vertical-alignment: center; }
+                                                    Text {
+                                                        text: item.dual-charts
+                                                            ? item.wan-ms-text
+                                                            : (item.external-status-key == "pending_ssh" ? "Pend. SSH" : (item.external-status-key == "disabled" ? "Off" : "N/A"));
+                                                        color: item.dual-charts ? Theme.accent : Theme.text-subtle;
+                                                        font-size: item.dual-charts ? Theme.fs-sm : Theme.fs-xs;
+                                                        font-weight: item.dual-charts ? 600 : 400;
+                                                        width: 82px;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                    Text {
+                                                        text: item.dual-charts ? (item.loss-text + " / " + item.external-loss-text) : item.loss-text;
+                                                        color: (item.has-loss || item.has-external-loss) ? Theme.err : Theme.text-muted;
+                                                        font-size: Theme.fs-xs;
+                                                        font-weight: (item.has-loss || item.has-external-loss) ? 700 : 400;
+                                                        width: 74px;
+                                                        vertical-alignment: center;
+                                                    }
                                                     HorizontalLayout {
-                                                        width: 76px;
+                                                        width: 68px;
                                                         spacing: 4px;
                                                         alignment: start;
                                                         VerticalLayout {
@@ -1587,7 +1719,7 @@ export component AppWindow inherits Window {
                                                                 clicked => { root.poll-now(item.id); }
                                                             }
                                                         }
-                                                        VerticalLayout {
+                                                        if (item.supports-ssh) : VerticalLayout {
                                                             alignment: center;
                                                             FluentButton {
                                                                 icon: @image-url("../assets/icons/terminal.svg");
@@ -2670,7 +2802,7 @@ export component AppWindow inherits Window {
                                         Text { text: root.inspector.last-checked-text; color: Theme.text-subtle; font-size: Theme.fs-xs; }
                                     }
 
-                                    // Métricas duales principales
+                                    // Métricas separadas por dirección (solo muestra tarjeta externa cuando aplica)
                                     HorizontalLayout {
                                         spacing: 8px;
                                         FluentCard {
@@ -2678,24 +2810,31 @@ export component AppWindow inherits Window {
                                             VerticalLayout {
                                                 padding: 9px;
                                                 spacing: 1px;
-                                                Text { text: "LOCAL (LAN)"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 600; }
-                                                Text { text: root.inspector.local-ms-text; color: Theme.ok; font-size: 17px; font-weight: 700; }
-                                                Text { text: root.inspector.stats-local; color: Theme.text-muted; font-size: 10px; }
+                                                Text { text: root.inspector.local-label; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 600; }
+                                                Text { text: root.inspector.local-ms-text; color: root.inspector.is-wan-connection ? Theme.accent : Theme.ok; font-size: 17px; font-weight: 700; }
+                                                Text { text: root.inspector.local-loss-label + ": " + root.inspector.loss-text + " · " + root.inspector.stats-local; color: Theme.text-muted; font-size: 10px; overflow: elide; }
                                             }
                                         }
-                                        FluentCard {
+                                        if (root.inspector.show-external) : FluentCard {
                                             horizontal-stretch: 1;
                                             VerticalLayout {
                                                 padding: 9px;
                                                 spacing: 1px;
-                                                Text { text: "WAN " + root.inspector.wan-target; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 600; }
-                                                Text { text: root.inspector.supports-wan ? root.inspector.wan-ms-text : "—"; color: Theme.accent; font-size: 17px; font-weight: 700; }
-                                                Text { text: root.inspector.supports-wan ? root.inspector.stats-wan : "No aplica"; color: Theme.text-muted; font-size: 10px; }
+                                                Text { text: "Latencia externa"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 600; }
+                                                Text { text: root.inspector.wan-ms-text; color: root.inspector.external-status-key == "external_failed" ? Theme.warn : Theme.accent; font-size: 17px; font-weight: 700; }
+                                                Text {
+                                                    text: root.inspector.dual-charts
+                                                        ? ("Pérdida externa: " + root.inspector.external-loss-text + " · " + root.inspector.stats-wan)
+                                                        : root.inspector.external-status-label;
+                                                    color: Theme.text-muted;
+                                                    font-size: 10px;
+                                                    overflow: elide;
+                                                }
                                             }
                                         }
                                     }
 
-                                    // Gráfico detallado con ejes Y/X, líneas guía, barras de pérdida y leyenda
+                                    // Gráfico 1: Latencia local (o Latencia directa en Conexión WAN)
                                     FluentCard {
                                         VerticalLayout {
                                             padding: 9px;
@@ -2703,15 +2842,14 @@ export component AppWindow inherits Window {
 
                                             HorizontalLayout {
                                                 spacing: 8px;
-                                                Text { text: "HISTORIAL DE LATENCIA"; color: Theme.text-subtle; font-size: 10px; font-weight: 700; horizontal-stretch: 1; }
+                                                Text { text: root.inspector.is-wan-connection ? "HISTORIAL · CONEXIÓN WAN" : "HISTORIAL · LATENCIA LOCAL"; color: Theme.text-subtle; font-size: 10px; font-weight: 700; horizontal-stretch: 1; }
                                                 Text { text: root.inspector.chart-samples-text; color: Theme.text-subtle; font-size: 10px; }
                                             }
 
                                             HorizontalLayout {
                                                 spacing: 4px;
-                                                height: 108px;
+                                                height: root.inspector.dual-charts ? 78px : 104px;
 
-                                                // Eje Y
                                                 VerticalLayout {
                                                     width: 40px;
                                                     alignment: space-between;
@@ -2720,7 +2858,6 @@ export component AppWindow inherits Window {
                                                     Text { text: "0 ms"; color: Theme.text-subtle; font-size: 9.5px; horizontal-alignment: right; }
                                                 }
 
-                                                // Área vectorial 100% rellena
                                                 Rectangle {
                                                     horizontal-stretch: 1;
                                                     border-radius: 5px;
@@ -2741,6 +2878,79 @@ export component AppWindow inherits Window {
                                                         stroke: transparent;
                                                     }
 
+                                                    if (root.inspector.chart-local-path != "") : Path {
+                                                        x: 0px; y: 0px;
+                                                        width: parent.width; height: parent.height;
+                                                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 300; viewbox-height: 96;
+                                                        fit: fill;
+                                                        commands: root.inspector.chart-local-path;
+                                                        stroke: root.inspector.is-wan-connection ? Theme.accent : Theme.ok;
+                                                        stroke-width: 2px;
+                                                        fill: transparent;
+                                                    }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                padding-left: 44px;
+                                                Text { text: root.inspector.chart-t1; color: Theme.text-subtle; font-size: 9.5px; horizontal-stretch: 1; }
+                                                Text { text: root.inspector.chart-t2; color: Theme.text-subtle; font-size: 9.5px; horizontal-alignment: center; }
+                                                Text { text: root.inspector.chart-t3; color: Theme.text-subtle; font-size: 9.5px; horizontal-stretch: 1; horizontal-alignment: right; }
+                                            }
+                                        }
+                                    }
+
+                                    // Gráfico 2 independiente: Latencia externa (solo cuando el equipo la tiene activa)
+                                    if (root.inspector.dual-charts) : FluentCard {
+                                        VerticalLayout {
+                                            padding: 9px;
+                                            spacing: 5px;
+
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                Text {
+                                                    text: "HISTORIAL · EXTERNA (" + root.inspector.wan-target + ")";
+                                                    color: Theme.text-subtle;
+                                                    font-size: 10px;
+                                                    font-weight: 700;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                }
+                                                Text { text: root.inspector.chart-ext-samples-text; color: Theme.text-subtle; font-size: 10px; }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 4px;
+                                                height: 78px;
+
+                                                VerticalLayout {
+                                                    width: 40px;
+                                                    alignment: space-between;
+                                                    Text { text: root.inspector.chart-ext-max-label; color: Theme.text-subtle; font-size: 9.5px; horizontal-alignment: right; }
+                                                    Text { text: root.inspector.chart-ext-mid-label; color: Theme.text-subtle; font-size: 9.5px; horizontal-alignment: right; }
+                                                    Text { text: "0 ms"; color: Theme.text-subtle; font-size: 9.5px; horizontal-alignment: right; }
+                                                }
+
+                                                Rectangle {
+                                                    horizontal-stretch: 1;
+                                                    border-radius: 5px;
+                                                    border-width: 1px;
+                                                    border-color: Theme.border;
+                                                    background: Theme.dark ? #10151e : #edf2f7;
+                                                    clip: true;
+
+                                                    Rectangle { x: 0px; y: parent.height * 0.5; width: parent.width; height: 1px; background: Theme.border.with-alpha(0.5); }
+
+                                                    if (root.inspector.chart-ext-loss-path != "") : Path {
+                                                        x: 0px; y: 0px;
+                                                        width: parent.width; height: parent.height;
+                                                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 300; viewbox-height: 96;
+                                                        fit: fill;
+                                                        commands: root.inspector.chart-ext-loss-path;
+                                                        fill: Theme.err.with-alpha(0.45);
+                                                        stroke: transparent;
+                                                    }
+
                                                     if (root.inspector.chart-wan-path != "") : Path {
                                                         x: 0px; y: 0px;
                                                         width: parent.width; height: parent.height;
@@ -2748,64 +2958,29 @@ export component AppWindow inherits Window {
                                                         fit: fill;
                                                         commands: root.inspector.chart-wan-path;
                                                         stroke: Theme.accent;
-                                                        stroke-width: 1.8px;
-                                                        fill: transparent;
-                                                    }
-
-                                                    if (root.inspector.chart-local-path != "") : Path {
-                                                        x: 0px; y: 0px;
-                                                        width: parent.width; height: parent.height;
-                                                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 300; viewbox-height: 96;
-                                                        fit: fill;
-                                                        commands: root.inspector.chart-local-path;
-                                                        stroke: Theme.ok;
                                                         stroke-width: 2px;
                                                         fill: transparent;
                                                     }
                                                 }
                                             }
-
-                                            // Eje X (horas)
-                                            HorizontalLayout {
-                                                padding-left: 44px;
-                                                Text { text: root.inspector.chart-t1; color: Theme.text-subtle; font-size: 9.5px; horizontal-stretch: 1; }
-                                                Text { text: root.inspector.chart-t2; color: Theme.text-subtle; font-size: 9.5px; horizontal-alignment: center; }
-                                                Text { text: root.inspector.chart-t3; color: Theme.text-subtle; font-size: 9.5px; horizontal-stretch: 1; horizontal-alignment: right; }
-                                            }
-
-                                            // Leyenda
-                                            HorizontalLayout {
-                                                spacing: 12px;
-                                                HorizontalLayout {
-                                                    spacing: 4px;
-                                                    VerticalLayout { alignment: center; Rectangle { width: 10px; height: 2px; background: Theme.ok; } }
-                                                    Text { text: "Local"; color: Theme.text-muted; font-size: 10px; }
-                                                }
-                                                if (root.inspector.supports-wan) : HorizontalLayout {
-                                                    spacing: 4px;
-                                                    VerticalLayout { alignment: center; Rectangle { width: 10px; height: 2px; background: Theme.accent; } }
-                                                    Text { text: "Internet"; color: Theme.text-muted; font-size: 10px; }
-                                                }
-                                                HorizontalLayout {
-                                                    spacing: 4px;
-                                                    VerticalLayout { alignment: center; Rectangle { width: 6px; height: 8px; background: Theme.err.with-alpha(0.55); } }
-                                                    Text { text: "Pérdida"; color: Theme.text-muted; font-size: 10px; }
-                                                }
-                                            }
                                         }
                                     }
 
-                                    // Ficha técnica completa
+                                    // Ficha técnica completa adaptada por capacidades
                                     FluentCard {
                                         VerticalLayout {
                                             padding: 10px;
                                             spacing: 5px;
-                                            Text { text: "Jitter: " + root.inspector.jitter-text + " · Pérdida: " + root.inspector.loss-text + " · CPU: " + root.inspector.cpu-text; color: Theme.text; font-size: Theme.fs-xs; font-weight: 600; }
+                                            Text { text: "Jitter: " + root.inspector.jitter-text + " · " + root.inspector.local-loss-label + ": " + root.inspector.loss-text + (root.inspector.supports-credentials ? (" · CPU: " + root.inspector.cpu-text) : ""); color: Theme.text; font-size: Theme.fs-xs; font-weight: 600; wrap: word-wrap; }
+                                            if (root.inspector.probe-origin-text != "") : Text { text: "Origen: " + root.inspector.probe-origin-text; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
+                                            if (root.inspector.is-domain-target && root.inspector.dns-info-text != "") : Text { text: "Resolución DNS: " + root.inspector.dns-info-text; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
+                                            if (root.inspector.is-wan-connection && root.inspector.wan-interface-label != "") : Text { text: "Interfaz / enlace: " + root.inspector.wan-interface-label; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
+                                            if (root.inspector.show-external) : Text { text: "Prueba externa: → " + root.inspector.wan-target + " · " + root.inspector.outbound-interface-label + " · " + root.inspector.external-status-label; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
                                             Text { text: "Grupo: " + root.inspector.group-name + " · Padre: " + root.inspector.parent-name; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
-                                            Text { text: "Método: " + root.inspector.protocol-label + (root.inspector.port-text != "" ? (" (:" + root.inspector.port-text + ")") : "") + " · Uptime: " + root.inspector.uptime-text; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
-                                            Text { text: "Umbrales aviso: Local " + root.inspector.warn-local-text + " · WAN " + root.inspector.warn-wan-text; color: Theme.text-muted; font-size: Theme.fs-xs; }
-                                            Text { text: "Modelo: " + root.inspector.model-text + " · FW: " + root.inspector.firmware-text; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
-                                            HorizontalLayout {
+                                            Text { text: "Método: " + root.inspector.protocol-label + (root.inspector.supports-ssh && root.inspector.port-text != "" ? (" (:" + root.inspector.port-text + ")") : "") + (root.inspector.supports-credentials ? (" · Uptime: " + root.inspector.uptime-text) : ""); color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
+                                            Text { text: "Umbral aviso: " + root.inspector.local-label + " " + root.inspector.warn-local-text + (root.inspector.show-external ? (" · Externa " + root.inspector.warn-wan-text) : ""); color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
+                                            if (root.inspector.model-text != "" || root.inspector.firmware-text != "—") : Text { text: "Modelo: " + (root.inspector.model-text != "" ? root.inspector.model-text : "—") + " · FW: " + root.inspector.firmware-text; color: Theme.text-muted; font-size: Theme.fs-xs; wrap: word-wrap; }
+                                            if (root.inspector.supports-credentials) : HorizontalLayout {
                                                 spacing: 5px;
                                                 VerticalLayout {
                                                     alignment: center;
@@ -2835,7 +3010,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     // Simulación de fallos (solo disponible en modo simulación)
-                                    if (root.simulation-mode) : Text { text: "SIMULAR FALLO EN ESTE EQUIPO"; color: Theme.text-subtle; font-size: 10px; font-weight: 700; }
+                                    if (root.simulation-mode) : Text { text: "SIMULAR FALLO EN ESTE ELEMENTO"; color: Theme.text-subtle; font-size: 10px; font-weight: 700; }
                                     if (root.simulation-mode) : HorizontalLayout {
                                         spacing: 5px;
                                         FluentButton { horizontal-stretch: 1; label: "Normal"; btn-height: 26px; pad-x: 6px; active: root.inspector.fault-mode == "none"; clicked => { root.set-fault-mode(root.inspector.id, "none"); } }
@@ -2852,13 +3027,13 @@ export component AppWindow inherits Window {
                                     }
                                     HorizontalLayout {
                                         spacing: 6px;
-                                        FluentButton { horizontal-stretch: 1; label: "Terminal SSH"; icon: @image-url("../assets/icons/terminal.svg"); has-icon: true; btn-height: 30px; clicked => { root.open-terminal-for(root.inspector.id); } }
+                                        if (root.inspector.supports-ssh) : FluentButton { horizontal-stretch: 1; label: "Terminal SSH"; icon: @image-url("../assets/icons/terminal.svg"); has-icon: true; btn-height: 30px; clicked => { root.open-terminal-for(root.inspector.id); } }
                                         FluentButton { horizontal-stretch: 1; label: "Editar"; icon: @image-url("../assets/icons/pencil.svg"); has-icon: true; btn-height: 30px; clicked => { root.open-edit-device(root.inspector.id); } }
                                     }
 
                                     // Confirmación de borrado en 2 pasos
                                     if (!root.inspector-confirm-delete) : FluentButton {
-                                        label: "Eliminar equipo";
+                                        label: "Eliminar elemento";
                                         icon: @image-url("../assets/icons/trash.svg");
                                         has-icon: true;
                                         danger: true;
@@ -2905,11 +3080,11 @@ export component AppWindow inherits Window {
                     clicked => { root.close-device-modal(); }
                 }
 
-                Rectangle {
-                    x: (parent.width - 580px) / 2;
-                    y: max(18px, (parent.height - 650px) / 2);
-                    width: 580px;
+                modal-box := Rectangle {
+                    width: min(580px, parent.width - 36px);
                     height: min(650px, parent.height - 36px);
+                    x: (parent.width - self.width) / 2;
+                    y: max(18px, (parent.height - self.height) / 2);
                     border-radius: 10px;
                     border-width: 1px;
                     border-color: Theme.border-strong;
@@ -2930,7 +3105,7 @@ export component AppWindow inherits Window {
                                 padding-left: 16px;
                                 padding-right: 12px;
                                 Text {
-                                    text: root.device-modal-edit ? "Editar equipo de red" : "Añadir equipo a la red";
+                                    text: root.device-modal-edit ? "Editar elemento de red" : "Añadir elemento a la red";
                                     color: Theme.text;
                                     font-size: Theme.fs-lg;
                                     font-weight: 700;
@@ -2948,38 +3123,51 @@ export component AppWindow inherits Window {
                             Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
                         }
 
-                        // Cuerpo desplazable con todos los campos
+                        // Cuerpo desplazable con ancho explícito para evitar desbordes horizontales
                         ScrollView {
                             vertical-stretch: 1;
                             VerticalLayout {
+                                width: max(300px, modal-box.width - 10px);
                                 padding: 16px;
                                 spacing: 10px;
                                 alignment: start;
 
-                                // Nombre + IP
+                                // Nombre + IP / Dominio
                                 HorizontalLayout {
                                     spacing: 10px;
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 3px;
-                                        Text { text: "Nombre del equipo *"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
-                                        FluentTextInput { placeholder-text: "Ej. MikroTik Torre Sur"; text <=> root.form-name; }
+                                        Text { text: root.form-is-wan ? "Nombre de la conexión *" : "Nombre del elemento *"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                        FluentTextInput {
+                                            placeholder-text: root.form-is-wan ? "Ej. Fibra ISP Principal" : (root.form-is-domain ? "Ej. Cloudflare DNS" : "Ej. MikroTik Torre Sur");
+                                            text <=> root.form-name;
+                                        }
                                     }
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 3px;
-                                        Text { text: "Dirección IP / Host *"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
-                                        FluentTextInput { placeholder-text: "192.168.88.10"; monospace: true; text <=> root.form-host; }
+                                        Text {
+                                            text: root.form-is-domain ? "Dominio a resolver *" : (root.form-is-wan ? "Destino externo (IP / dominio) *" : "Dirección IP / Host *");
+                                            color: Theme.text-muted;
+                                            font-size: Theme.fs-xs;
+                                            font-weight: 600;
+                                        }
+                                        FluentTextInput {
+                                            placeholder-text: root.form-is-domain ? "one.one.one.one" : (root.form-is-wan ? "1.1.1.1" : "192.168.88.10");
+                                            monospace: true;
+                                            text <=> root.form-host;
+                                        }
                                     }
                                 }
 
-                                // Tipo + Grupo
+                                // Tipo de elemento + Grupo
                                 HorizontalLayout {
                                     spacing: 10px;
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 3px;
-                                        Text { text: "Tipo de equipo"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                        Text { text: "Tipo de elemento"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
                                         FluentSelect {
                                             selected-label: root.form-type-label;
                                             popup-open: root.active-picker == "form_type";
@@ -2998,28 +3186,34 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                                // Nodo padre (Topología) + Modelo
+                                // Nodo padre (vínculo opcional a router en Conexión WAN) + Modelo o Etiqueta WAN
                                 HorizontalLayout {
                                     spacing: 10px;
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 3px;
-                                        Text { text: "Nodo padre (Topología)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                        Text { text: root.form-is-wan ? "Router asociado (opcional)" : "Nodo padre (Topología)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
                                         FluentSelect {
                                             selected-label: root.form-parent-label;
                                             popup-open: root.active-picker == "form_parent";
                                             toggled => { root.open-picker("form_parent"); }
                                         }
                                     }
-                                    VerticalLayout {
+                                    if (root.form-is-wan) : VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 3px;
-                                        Text { text: "Modelo / Hardware"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
-                                        FluentTextInput { placeholder-text: "Ej. RB5009 / LiteBeam 5AC"; text <=> root.form-model; }
+                                        Text { text: "Interfaz / enlace WAN"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                        FluentTextInput { placeholder-text: "Ej. WAN1 · Fibra"; text <=> root.form-wan-interface-label; }
+                                    }
+                                    if (!root.form-is-wan) : VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 3px;
+                                        Text { text: root.form-is-domain ? "Referencia / Proveedor" : "Modelo / Hardware"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                        FluentTextInput { placeholder-text: root.form-is-domain ? "Ej. Anycast DNS" : "Ej. RB5009 / LiteBeam 5AC"; text <=> root.form-model; }
                                     }
                                 }
 
-                                // Protocolo + Puerto
+                                // Protocolo + Puerto (solo protocolos compatibles con el tipo elegido)
                                 HorizontalLayout {
                                     spacing: 10px;
                                     VerticalLayout {
@@ -3032,21 +3226,31 @@ export component AppWindow inherits Window {
                                             toggled => { root.open-picker("form_protocol"); }
                                         }
                                     }
-                                    VerticalLayout {
+                                    if (root.form-protocol-id != "icmp") : VerticalLayout {
                                         width: 130px;
                                         spacing: 3px;
                                         Text { text: "Puerto"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
                                         FluentTextInput {
                                             placeholder-text: "22";
                                             monospace: true;
-                                            disabled: root.form-protocol-id == "icmp";
                                             text <=> root.form-port;
                                         }
                                     }
+                                    VerticalLayout {
+                                        width: 150px;
+                                        spacing: 3px;
+                                        Text {
+                                            text: root.form-is-wan ? "Aviso latencia (ms)" : "Umbral local (ms)";
+                                            color: Theme.text-muted;
+                                            font-size: Theme.fs-xs;
+                                            font-weight: 600;
+                                        }
+                                        FluentTextInput { placeholder-text: "40"; monospace: true; text <=> root.form-warn-local; }
+                                    }
                                 }
 
-                                // Credenciales (3 modos)
-                                VerticalLayout {
+                                // Credenciales (ocultas para tipos sin acceso administrativo)
+                                if (root.form-creds-supported) : VerticalLayout {
                                     spacing: 5px;
                                     Text { text: "Credenciales de acceso (nunca se guardan contraseñas en disco)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
                                     HorizontalLayout {
@@ -3069,32 +3273,58 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                                // Ping remoto WAN + Destino + Umbrales
-                                FluentCheckBox {
-                                    text: "Ejecutar ping remoto hacia Internet desde este equipo";
-                                    checked: root.form-supports-wan;
-                                    toggled(c) => { root.form-supports-wan = c; }
-                                }
+                                // Sección condicional de ping remoto (solo MikroTik y Ubiquiti)
+                                if (root.form-remote-supported) : Rectangle {
+                                    border-radius: 7px;
+                                    border-width: 1px;
+                                    border-color: root.form-supports-wan ? Theme.accent.with-alpha(0.45) : Theme.border;
+                                    background: Theme.surface-alt.with-alpha(0.6);
 
-                                HorizontalLayout {
-                                    spacing: 10px;
                                     VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 3px;
-                                        Text { text: "Destino WAN"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
-                                        FluentTextInput { placeholder-text: "1.1.1.1"; monospace: true; disabled: !root.form-supports-wan; text <=> root.form-wan-target; }
-                                    }
-                                    VerticalLayout {
-                                        width: 115px;
-                                        spacing: 3px;
-                                        Text { text: "Aviso Local (ms)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
-                                        FluentTextInput { placeholder-text: "40"; monospace: true; text <=> root.form-warn-local; }
-                                    }
-                                    VerticalLayout {
-                                        width: 115px;
-                                        spacing: 3px;
-                                        Text { text: "Aviso WAN (ms)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
-                                        FluentTextInput { placeholder-text: "95"; monospace: true; disabled: !root.form-supports-wan; text <=> root.form-warn-wan; }
+                                        padding: 10px;
+                                        spacing: 8px;
+
+                                        FluentCheckBox {
+                                            text: "Comprobar conectividad a Internet desde este equipo";
+                                            checked: root.form-supports-wan;
+                                            toggled(c) => { root.form-supports-wan = c; }
+                                        }
+
+                                        if (root.form-supports-wan) : VerticalLayout {
+                                            spacing: 8px;
+
+                                            HorizontalLayout {
+                                                spacing: 10px;
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    spacing: 3px;
+                                                    Text { text: "Destino de prueba (IP o dominio)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                                    FluentTextInput { placeholder-text: "1.1.1.1"; monospace: true; text <=> root.form-wan-target; }
+                                                }
+                                                VerticalLayout {
+                                                    width: 155px;
+                                                    spacing: 3px;
+                                                    Text { text: "Umbral externa (ms)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                                    FluentTextInput { placeholder-text: "95"; monospace: true; text <=> root.form-warn-wan; }
+                                                }
+                                            }
+
+                                            if (root.form-interface-supported) : VerticalLayout {
+                                                spacing: 3px;
+                                                Text { text: "Interfaz de salida (MikroTik)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                                FluentSelect {
+                                                    selected-label: root.form-outbound-interface-label;
+                                                    popup-open: root.active-picker == "form_outbound_iface";
+                                                    toggled => { root.open-picker("form_outbound_iface"); }
+                                                }
+                                                Text {
+                                                    text: "Se aplicará al ejecutar el ping remoto al integrar SSH real (RouterOS).";
+                                                    color: Theme.text-subtle;
+                                                    font-size: 10px;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
@@ -3122,7 +3352,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        // Pie modal
+                        // Pie modal centrado y proporcionado
                         Rectangle {
                             height: 52px;
                             background: Theme.surface-alt;
@@ -3134,14 +3364,15 @@ export component AppWindow inherits Window {
                                 alignment: end;
                                 VerticalLayout {
                                     alignment: center;
-                                    FluentButton { label: "Cancelar"; btn-height: 32px; clicked => { root.close-device-modal(); } }
+                                    FluentButton { label: "Cancelar"; btn-height: 32px; pad-x: 14px; clicked => { root.close-device-modal(); } }
                                 }
                                 VerticalLayout {
                                     alignment: center;
                                     FluentButton {
-                                        label: root.device-modal-edit ? "Guardar cambios" : "Añadir equipo";
+                                        label: root.device-modal-edit ? "Guardar cambios" : "Añadir elemento";
                                         primary: true;
                                         btn-height: 32px;
+                                        pad-x: 16px;
                                         clicked => { root.submit-device-form(); }
                                     }
                                 }
@@ -3377,32 +3608,39 @@ export component AppWindow inherits Window {
                                 spacing: 3px;
                                 alignment: start;
                                 for opt in root.picker-options : Rectangle {
-                                    height: 32px;
+                                    height: opt.is-header ? 24px : 32px;
                                     border-radius: 5px;
-                                    background: opt.id == root.picker-selected-id ? Theme.accent-soft : (opt-ta.has-hover ? Theme.surface-hover : transparent);
+                                    background: opt.is-header
+                                        ? transparent
+                                        : (opt.id == root.picker-selected-id ? Theme.accent-soft : (opt-ta.has-hover ? Theme.surface-hover : transparent));
 
                                     opt-ta := TouchArea {
-                                        mouse-cursor: pointer;
+                                        enabled: !opt.is-header;
+                                        mouse-cursor: opt.is-header ? default : pointer;
                                         clicked => {
-                                            root.picker-chosen(root.active-picker, opt.id);
-                                            root.active-picker = "";
+                                            if (!opt.is-header) {
+                                                root.picker-chosen(root.active-picker, opt.id);
+                                                root.active-picker = "";
+                                            }
                                         }
                                     }
 
                                     HorizontalLayout {
-                                        padding-left: 10px;
+                                        padding-left: opt.is-header ? 6px : 10px;
                                         padding-right: 10px;
                                         spacing: 6px;
                                         Text {
                                             text: opt.label;
-                                            color: opt.id == root.picker-selected-id ? Theme.accent : Theme.text;
-                                            font-size: Theme.fs-sm;
-                                            font-weight: opt.id == root.picker-selected-id ? 700 : 400;
-                                            vertical-alignment: center;
+                                            color: opt.is-header
+                                                ? Theme.text-subtle
+                                                : (opt.id == root.picker-selected-id ? Theme.accent : Theme.text);
+                                            font-size: opt.is-header ? 10px : Theme.fs-sm;
+                                            font-weight: opt.is-header ? 700 : (opt.id == root.picker-selected-id ? 700 : 400);
+                                            vertical-alignment: opt.is-header ? bottom : center;
                                             horizontal-stretch: 1;
                                             overflow: elide;
                                         }
-                                        if (opt.id == root.picker-selected-id) : VerticalLayout {
+                                        if (!opt.is-header && opt.id == root.picker-selected-id) : VerticalLayout {
                                             alignment: center;
                                             Image {
                                                 width: 13px;

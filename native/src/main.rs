@@ -119,24 +119,56 @@ fn status_key(s: DeviceStatus) -> &'static str {
 }
 
 fn type_key(t: DeviceType) -> &'static str {
-    match t {
-        DeviceType::Wan => "wan",
-        DeviceType::Mikrotik => "mikrotik",
-        DeviceType::Ubnt => "ubnt",
-        DeviceType::Switch => "switch",
-        DeviceType::ApWifi => "ap_wifi",
-        DeviceType::Pc => "pc",
-    }
+    backend::device_type_key(t)
 }
 
 fn parse_device_type(id: &str) -> DeviceType {
     match id {
-        "wan" => DeviceType::Wan,
-        "ubnt" => DeviceType::Ubnt,
-        "switch" => DeviceType::Switch,
+        "mikrotik" => DeviceType::Mikrotik,
+        "ubnt" | "ubiquiti" => DeviceType::Ubnt,
         "ap_wifi" => DeviceType::ApWifi,
+        "wifi_client" => DeviceType::WifiClient,
+        "switch" => DeviceType::Switch,
         "pc" => DeviceType::Pc,
+        "ip_target" => DeviceType::IpTarget,
+        "domain_target" => DeviceType::DomainTarget,
+        "wan" | "wan_connection" => DeviceType::Wan,
         _ => DeviceType::Mikrotik,
+    }
+}
+
+fn apply_form_type_capabilities(u: &AppWindow, dt: DeviceType) {
+    let caps = backend::element_capabilities(dt);
+    u.set_form_remote_supported(caps.supports_remote_ping);
+    u.set_form_interface_supported(caps.supports_outbound_interface);
+    u.set_form_creds_supported(caps.supports_credentials);
+    u.set_form_is_wan(caps.is_wan_connection);
+    u.set_form_is_domain(caps.is_domain_target);
+
+    let current_proto = parse_protocol(u.get_form_protocol_id().as_str());
+    let next_proto = if caps.allowed_protocols.contains(&current_proto) {
+        current_proto
+    } else {
+        caps.default_protocol
+    };
+    u.set_form_protocol_id(SharedString::from(protocol_key(next_proto)));
+    u.set_form_protocol_label(SharedString::from(backend::protocol_label(next_proto)));
+    if next_proto != current_proto || (next_proto == ProtocolType::Icmp && u.get_form_port().as_str() != "") {
+        let def_p = backend::default_port(next_proto);
+        u.set_form_port(SharedString::from(if def_p > 0 {
+            def_p.to_string()
+        } else {
+            String::new()
+        }));
+    }
+}
+
+fn protocol_picker_label(p: ProtocolType) -> &'static str {
+    match p {
+        ProtocolType::Ssh => "SSH (puerto 22)",
+        ProtocolType::ApiMikrotik => "API RouterOS (puerto 8728)",
+        ProtocolType::ApiUbnt => "API UBNT (puerto 443)",
+        ProtocolType::Icmp => "ICMP (Ping)",
     }
 }
 
@@ -245,13 +277,22 @@ fn opt(id: &str, label: &str) -> SelectOptionItem {
     SelectOptionItem {
         id: SharedString::from(id),
         label: SharedString::from(label),
+        is_header: false,
+    }
+}
+
+fn opt_header(label: &str) -> SelectOptionItem {
+    SelectOptionItem {
+        id: SharedString::from("__header__"),
+        label: SharedString::from(label),
+        is_header: true,
     }
 }
 
 fn status_filter_label(id: &str) -> &'static str {
     match id {
         "online" => "En línea",
-        "degraded" => "Latencia alta",
+        "degraded" => "Latencia elevada",
         "offline" => "Sin respuesta",
         "paused" => "En pausa",
         _ => "Todos",
@@ -259,13 +300,19 @@ fn status_filter_label(id: &str) -> &'static str {
 }
 
 fn type_filter_label(id: &str) -> &'static str {
+    if id == "all" || id.is_empty() {
+        return "Todos";
+    }
     match id {
-        "wan" => "Salida WAN",
-        "mikrotik" => "MikroTik",
-        "ubnt" => "Ubiquiti",
-        "switch" => "Switch",
-        "ap_wifi" => "AP Wi-Fi",
-        "pc" => "PC / Servidor",
+        "mikrotik" => backend::device_type_label(DeviceType::Mikrotik),
+        "ubnt" | "ubiquiti" => backend::device_type_label(DeviceType::Ubnt),
+        "ap_wifi" => backend::device_type_label(DeviceType::ApWifi),
+        "wifi_client" => backend::device_type_label(DeviceType::WifiClient),
+        "switch" => backend::device_type_label(DeviceType::Switch),
+        "pc" => backend::device_type_label(DeviceType::Pc),
+        "ip_target" => backend::device_type_label(DeviceType::IpTarget),
+        "domain_target" => backend::device_type_label(DeviceType::DomainTarget),
+        "wan" | "wan_connection" => backend::device_type_label(DeviceType::Wan),
         _ => "Todos",
     }
 }
@@ -284,7 +331,29 @@ fn tray_tooltip(rt: &AppRuntime) -> String {
     )
 }
 
-fn build_picker_options(rt: &AppRuntime, picker: &str) -> (&'static str, String, Vec<SelectOptionItem>) {
+fn grouped_type_options(include_all: bool) -> Vec<SelectOptionItem> {
+    let mut items = Vec::new();
+    if include_all {
+        items.push(opt("all", "Todos"));
+    }
+    let mut last_cat = "";
+    for &dt in backend::ALL_DEVICE_TYPES_GROUPED {
+        let cat = backend::element_capabilities(dt).category_label;
+        if cat != last_cat {
+            items.push(opt_header(cat));
+            last_cat = cat;
+        }
+        items.push(opt(backend::device_type_key(dt), backend::device_type_label(dt)));
+    }
+    items
+}
+
+fn build_picker_options(
+    rt: &AppRuntime,
+    picker: &str,
+    form_type_id: &str,
+    form_outbound_iface: &str,
+) -> (&'static str, String, Vec<SelectOptionItem>) {
     match picker {
         "filter_group" => {
             let mut items = vec![opt("all", "Todos los grupos")];
@@ -299,23 +368,15 @@ fn build_picker_options(rt: &AppRuntime, picker: &str) -> (&'static str, String,
             vec![
                 opt("all", "Todos"),
                 opt("online", "En línea"),
-                opt("degraded", "Latencia alta"),
+                opt("degraded", "Latencia elevada"),
                 opt("offline", "Sin respuesta"),
                 opt("paused", "En pausa"),
             ],
         ),
         "filter_type" => (
-            "Filtrar por tipo",
+            "Filtrar por tipo de elemento",
             rt.filter.device_type.clone(),
-            vec![
-                opt("all", "Todos"),
-                opt("wan", "Salida WAN"),
-                opt("mikrotik", "MikroTik"),
-                opt("ubnt", "Ubiquiti (UBNT)"),
-                opt("switch", "Switch"),
-                opt("ap_wifi", "AP Wi-Fi"),
-                opt("pc", "Estación / PC"),
-            ],
+            grouped_type_options(true),
         ),
         "batch_profile" => {
             let items = rt
@@ -331,6 +392,7 @@ fn build_picker_options(rt: &AppRuntime, picker: &str) -> (&'static str, String,
                 .state
                 .devices
                 .iter()
+                .filter(|d| backend::element_capabilities(d.device_type).supports_ssh_terminal)
                 .map(|d| opt(&d.id, &format!("{} ({})", d.name, d.host)))
                 .collect();
             (
@@ -345,22 +407,15 @@ fn build_picker_options(rt: &AppRuntime, picker: &str) -> (&'static str, String,
                 .map(|t| opt(t, t))
                 .collect();
             (
-                "Destino WAN predeterminado",
+                "Destino externo predeterminado",
                 rt.state.settings.default_internet_target.clone(),
                 items,
             )
         }
         "form_type" => (
-            "Tipo de equipo",
+            "Tipo de elemento",
             String::new(),
-            vec![
-                opt("mikrotik", "MikroTik"),
-                opt("ubnt", "Ubiquiti (UBNT)"),
-                opt("switch", "Switch"),
-                opt("ap_wifi", "AP Wi-Fi"),
-                opt("pc", "Estación / PC"),
-                opt("wan", "Salida WAN"),
-            ],
+            grouped_type_options(false),
         ),
         "form_group" => {
             let items = rt
@@ -369,7 +424,7 @@ fn build_picker_options(rt: &AppRuntime, picker: &str) -> (&'static str, String,
                 .iter()
                 .map(|g| opt(&g.id, &g.name))
                 .collect();
-            ("Grupo del equipo", String::new(), items)
+            ("Grupo del elemento", String::new(), items)
         }
         "form_parent" => {
             let mut items = vec![opt("", "Raíz (sin nodo padre)")];
@@ -378,18 +433,34 @@ fn build_picker_options(rt: &AppRuntime, picker: &str) -> (&'static str, String,
                     items.push(opt(&d.id, &format!("{} ({})", d.name, d.host)));
                 }
             }
-            ("Nodo padre (Topología)", String::new(), items)
+            ("Vínculo / nodo padre (Topología)", String::new(), items)
         }
-        "form_protocol" => (
-            "Protocolo de consulta",
-            String::new(),
-            vec![
-                opt("ssh", "SSH (puerto 22)"),
-                opt("api_mikrotik", "API RouterOS (puerto 8728)"),
-                opt("api_ubnt", "API UBNT (puerto 443)"),
-                opt("icmp", "ICMP (Ping)"),
-            ],
-        ),
+        "form_protocol" => {
+            let dt = parse_device_type(form_type_id);
+            let caps = backend::element_capabilities(dt);
+            let items = caps
+                .allowed_protocols
+                .iter()
+                .map(|&p| opt(protocol_key(p), protocol_picker_label(p)))
+                .collect();
+            ("Protocolo compatible", String::new(), items)
+        }
+        "form_outbound_iface" => {
+            let mut items = vec![
+                opt("default", "Ruta predeterminada"),
+                opt("WAN1", "WAN1"),
+                opt("WAN2", "WAN2"),
+            ];
+            let trimmed = form_outbound_iface.trim();
+            if !trimmed.is_empty()
+                && trimmed != "default"
+                && trimmed != "WAN1"
+                && trimmed != "WAN2"
+            {
+                items.push(opt(trimmed, trimmed));
+            }
+            ("Interfaz de salida (MikroTik)", trimmed.to_string(), items)
+        }
         "form_cred_profile" => {
             let items = rt
                 .state
@@ -483,11 +554,21 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
         unread_events: sum.unread_events as i32,
     });
 
-    // Equipos filtrados
+    // Elementos filtrados con visualización dinámica según capacidades
     let filtered = backend::filter_devices(&rt.state.devices, &rt.state.groups, &rt.filter);
+    let mut any_dual = false;
     let device_items: Vec<DeviceCardItem> = filtered
         .into_iter()
         .map(|d| {
+            let caps = backend::element_capabilities(d.device_type);
+            let ext_active = backend::effective_remote_ping_enabled(d);
+            let has_ext_data = d.metrics.internet_ms.is_some()
+                || d.history.iter().any(|s| s.internet_ms.is_some());
+            let dual_charts = ext_active && has_ext_data;
+            if dual_charts {
+                any_dual = true;
+            }
+            let (vs_key, vs_label) = backend::visual_status(d, settings.simulation_mode);
             let group_name = rt
                 .state
                 .groups
@@ -495,7 +576,33 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 .find(|g| g.id == d.group_id)
                 .map(|g| g.name.as_str())
                 .unwrap_or("Sin grupo");
-            let max_ms = backend::history_max_ms(&d.history);
+            let local_max = backend::series_max_ms(&d.history, false);
+            let ext_max = backend::series_max_ms(&d.history, true);
+            let chart_h = if dual_charts { 28.0 } else { 44.0 };
+            let bar_max_h = if dual_charts { 10.0 } else { 14.0 };
+            let ext_status_k = backend::external_status_key(d.metrics.external_status);
+            let ext_status_lbl = backend::external_status_label(d.metrics.external_status);
+            let dns_short = if d.metrics.last_dns_error.is_some() {
+                "Error DNS".to_string()
+            } else if let Some(ref ip) = d.metrics.last_resolved_ip {
+                format!("→ {}", ip)
+            } else {
+                String::new()
+            };
+            let method = d.metrics.local_probe_method.trim();
+            let origin = if caps.is_wan_connection {
+                "Sondeo directo desde LagPing".to_string()
+            } else if caps.is_domain_target {
+                if method.is_empty() {
+                    "DNS + Ping desde LagPing".to_string()
+                } else {
+                    format!("DNS + {} desde LagPing", method)
+                }
+            } else if method.is_empty() {
+                "Desde LagPing hacia el elemento".to_string()
+            } else {
+                format!("Local ({}) desde LagPing", method)
+            };
             DeviceCardItem {
                 id: SharedString::from(d.id.as_str()),
                 name: SharedString::from(d.name.as_str()),
@@ -509,18 +616,42 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                     String::new()
                 }),
                 wan_target: SharedString::from(d.internet_target.as_str()),
+                outbound_interface_label: SharedString::from(backend::outbound_interface_label(
+                    &d.outbound_interface,
+                )),
+                wan_interface_label: SharedString::from(d.wan_interface_label.as_str()),
                 group_name: SharedString::from(group_name),
-                status_key: SharedString::from(status_key(d.status)),
-                status_label: SharedString::from(backend::status_label(d.status)),
+                status_key: SharedString::from(vs_key),
+                status_label: SharedString::from(vs_label),
                 diagnosis: SharedString::from(
                     backend::get_diagnosis_label_for_mode(d, settings.simulation_mode)
                         .unwrap_or_default(),
                 ),
+                local_label: SharedString::from(caps.local_label),
+                local_loss_label: SharedString::from(caps.local_loss_label),
                 local_ms_text: SharedString::from(backend::format_ms(d.metrics.local_ms)),
-                wan_ms_text: SharedString::from(backend::format_ms(d.metrics.internet_ms)),
-                supports_wan: d.supports_internet_ping,
+                wan_ms_text: SharedString::from(if ext_active {
+                    backend::format_ms(d.metrics.internet_ms)
+                } else {
+                    String::new()
+                }),
+                supports_wan: caps.supports_remote_ping,
+                show_external: ext_active,
+                dual_charts,
+                supports_ssh: caps.supports_ssh_terminal,
+                is_domain_target: caps.is_domain_target,
+                is_wan_connection: caps.is_wan_connection,
+                external_status_key: SharedString::from(ext_status_k),
+                external_status_label: SharedString::from(ext_status_lbl),
                 loss_text: SharedString::from(format!("{:.0}%", d.metrics.packet_loss_pct)),
+                external_loss_text: SharedString::from(
+                    d.metrics
+                        .external_packet_loss_pct
+                        .map(|p| format!("{:.0}%", p))
+                        .unwrap_or_else(|| "0%".to_string()),
+                ),
                 has_loss: d.metrics.packet_loss_pct > 0.0,
+                has_external_loss: d.metrics.external_packet_loss_pct.unwrap_or(0.0) > 0.0,
                 jitter_text: SharedString::from(format!("{:.1} ms", d.metrics.jitter_ms)),
                 cpu_text: SharedString::from(
                     d.metrics
@@ -535,27 +666,41 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                     backend::format_ms(d.metrics.avg_local_ms),
                     backend::format_ms(d.metrics.max_local_ms)
                 )),
-                min_avg_max_wan: SharedString::from(format!(
-                    "{} / {} / {}",
-                    backend::format_ms(d.metrics.min_internet_ms),
-                    backend::format_ms(d.metrics.avg_internet_ms),
-                    backend::format_ms(d.metrics.max_internet_ms)
-                )),
+                min_avg_max_wan: SharedString::from(if dual_charts {
+                    format!(
+                        "{} / {} / {}",
+                        backend::format_ms(d.metrics.min_internet_ms),
+                        backend::format_ms(d.metrics.avg_internet_ms),
+                        backend::format_ms(d.metrics.max_internet_ms)
+                    )
+                } else {
+                    String::new()
+                }),
+                dns_info_text: SharedString::from(dns_short),
+                probe_origin_text: SharedString::from(origin),
                 model_text: SharedString::from(d.model.as_str()),
                 notes_text: SharedString::from(d.notes.as_str()),
                 paused: d.paused,
                 spark_local_path: SharedString::from(backend::build_line_path_commands(
-                    &d.history, false, 180.0, 44.0, max_ms,
+                    &d.history, false, 180.0, chart_h, local_max,
                 )),
-                spark_wan_path: SharedString::from(backend::build_dashed_line_path_commands(
-                    &d.history, true, 180.0, 44.0, max_ms, 5.0, 3.0,
+                spark_wan_path: SharedString::from(if dual_charts {
+                    backend::build_line_path_commands(&d.history, true, 180.0, 28.0, ext_max)
+                } else {
+                    String::new()
+                }),
+                spark_loss_path: SharedString::from(backend::build_loss_bars_path_for(
+                    &d.history, false, 180.0, chart_h, bar_max_h,
                 )),
-                spark_loss_path: SharedString::from(backend::build_loss_bars_path(
-                    &d.history, 180.0, 44.0, 14.0,
-                )),
+                spark_ext_loss_path: SharedString::from(if dual_charts {
+                    backend::build_loss_bars_path_for(&d.history, true, 180.0, 28.0, 10.0)
+                } else {
+                    String::new()
+                }),
             }
         })
         .collect();
+    ui.set_any_dual_card(any_dual);
     ui.set_devices(ModelRc::new(VecModel::from(device_items)));
 
     // Grupos
@@ -651,14 +796,16 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
         .nodes
         .into_iter()
         .map(|n| {
-            let gname = rt
-                .state
-                .devices
-                .iter()
-                .find(|d| d.id == n.device_id)
+            let dev_ref = rt.state.devices.iter().find(|d| d.id == n.device_id);
+            let gname = dev_ref
                 .and_then(|d| rt.state.groups.iter().find(|g| g.id == d.group_id))
                 .map(|g| g.name.as_str())
                 .unwrap_or("—");
+            let (vs_key, vs_label) = if let Some(d) = dev_ref {
+                backend::visual_status(d, settings.simulation_mode)
+            } else {
+                (status_key(n.status), backend::status_label(n.status))
+            };
             TopoNodeItem {
                 device_id: SharedString::from(n.device_id),
                 name: SharedString::from(n.name),
@@ -666,8 +813,8 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 type_key: SharedString::from(type_key(n.device_type)),
                 type_label: SharedString::from(backend::device_type_label(n.device_type)),
                 group_name: SharedString::from(gname),
-                status_key: SharedString::from(status_key(n.status)),
-                status_label: SharedString::from(backend::status_label(n.status)),
+                status_key: SharedString::from(vs_key),
+                status_label: SharedString::from(vs_label),
                 local_ms_text: SharedString::from(n.local_ms_label),
                 wan_ms_text: SharedString::from(n.internet_ms_label),
                 x: n.x,
@@ -778,16 +925,21 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
         .collect();
     ui.set_term_lines(ModelRc::new(VecModel::from(tlines)));
 
-    // Inspector lateral
+    // Inspector lateral adaptado a capacidades y dos direcciones independientes
     if let Some(sel_id) = &rt.selected_device_id {
         if let Some(d) = rt.state.devices.iter().find(|x| &x.id == sel_id) {
-            let (ceil, mid_lbl, max_lbl, t1, t2, t3, count_txt) =
-                backend::build_detailed_chart_meta(
-                    &d.history,
-                    d.supports_internet_ping,
-                    d.warn_local_ms,
-                    d.warn_internet_ms,
-                );
+            let caps = backend::element_capabilities(d.device_type);
+            let ext_active = backend::effective_remote_ping_enabled(d);
+            let has_ext_data = d.metrics.internet_ms.is_some()
+                || d.history.iter().any(|s| s.internet_ms.is_some());
+            let dual_charts = ext_active && has_ext_data;
+            let (vs_key, vs_label) = backend::visual_status(d, settings.simulation_mode);
+
+            let (l_ceil, l_mid_lbl, l_max_lbl, t1, t2, t3, l_count_txt) =
+                backend::build_series_chart_meta(&d.history, false, d.warn_local_ms);
+            let (e_ceil, e_mid_lbl, e_max_lbl, _, _, _, e_count_txt) =
+                backend::build_series_chart_meta(&d.history, true, d.warn_internet_ms);
+
             let gname = rt
                 .state
                 .groups
@@ -815,6 +967,32 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 CredentialMode::Custom => format!("Propia ({})", cred.username),
                 CredentialMode::None => "Sin credenciales".to_string(),
             };
+            let dns_info = if let Some(ref err) = d.metrics.last_dns_error {
+                format!("Error DNS: {}", err)
+            } else if let Some(ref ip) = d.metrics.last_resolved_ip {
+                format!("IP resuelta: {}", ip)
+            } else {
+                String::new()
+            };
+            let method = d.metrics.local_probe_method.trim();
+            let origin = if caps.is_wan_connection {
+                "Sondeo directo desde LagPing hacia destino externo".to_string()
+            } else if caps.is_domain_target {
+                if method.is_empty() {
+                    "Resolución DNS y comprobación ICMP desde LagPing".to_string()
+                } else {
+                    format!("Resolución DNS + {} desde LagPing", method)
+                }
+            } else if method.is_empty() {
+                "Desde LagPing hacia el elemento".to_string()
+            } else {
+                format!("Local ({}) desde LagPing hacia el elemento", method)
+            };
+            let ext_checked_txt = d
+                .metrics
+                .external_last_checked_ts
+                .map(|ts| backend::format_relative_time(ts, now))
+                .unwrap_or_else(|| "—".to_string());
             ui.set_inspector(InspectorData {
                 visible: true,
                 id: SharedString::from(d.id.as_str()),
@@ -831,27 +1009,54 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                     String::new()
                 }),
                 wan_target: SharedString::from(d.internet_target.as_str()),
+                outbound_interface_label: SharedString::from(backend::outbound_interface_label(
+                    &d.outbound_interface,
+                )),
+                wan_interface_label: SharedString::from(d.wan_interface_label.as_str()),
                 warn_local_text: SharedString::from(format!("{:.0} ms", d.warn_local_ms)),
                 warn_wan_text: SharedString::from(format!("{:.0} ms", d.warn_internet_ms)),
                 last_checked_text: SharedString::from(backend::format_relative_time(
                     d.metrics.last_checked_ts,
                     now,
                 )),
-                status_key: SharedString::from(status_key(d.status)),
-                status_label: SharedString::from(backend::status_label(d.status)),
+                status_key: SharedString::from(vs_key),
+                status_label: SharedString::from(vs_label),
                 diagnosis: SharedString::from(
                     backend::get_diagnosis_label_for_mode(d, settings.simulation_mode)
                         .unwrap_or_default(),
                 ),
+                local_label: SharedString::from(caps.local_label),
+                local_loss_label: SharedString::from(caps.local_loss_label),
                 local_ms_text: SharedString::from(backend::format_ms(d.metrics.local_ms)),
-                wan_ms_text: SharedString::from(if d.supports_internet_ping {
+                wan_ms_text: SharedString::from(if ext_active {
                     backend::format_ms(d.metrics.internet_ms)
                 } else {
-                    "—".to_string()
+                    String::new()
                 }),
-                supports_wan: d.supports_internet_ping,
+                supports_wan: caps.supports_remote_ping,
+                show_external: ext_active,
+                dual_charts,
+                supports_ssh: caps.supports_ssh_terminal,
+                supports_credentials: caps.supports_credentials,
+                is_domain_target: caps.is_domain_target,
+                is_wan_connection: caps.is_wan_connection,
+                external_status_key: SharedString::from(backend::external_status_key(
+                    d.metrics.external_status,
+                )),
+                external_status_label: SharedString::from(backend::external_status_label(
+                    d.metrics.external_status,
+                )),
+                external_last_checked_text: SharedString::from(ext_checked_txt),
+                dns_info_text: SharedString::from(dns_info),
+                probe_origin_text: SharedString::from(origin),
                 jitter_text: SharedString::from(format!("{:.1} ms", d.metrics.jitter_ms)),
                 loss_text: SharedString::from(format!("{:.0}%", d.metrics.packet_loss_pct)),
+                external_loss_text: SharedString::from(
+                    d.metrics
+                        .external_packet_loss_pct
+                        .map(|p| format!("{:.0}%", p))
+                        .unwrap_or_else(|| "—".to_string()),
+                ),
                 cpu_text: SharedString::from(
                     d.metrics
                         .cpu_pct
@@ -867,17 +1072,19 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 )),
                 stats_wan: SharedString::from(
                     if !settings.simulation_mode
-                        && d.supports_internet_ping
+                        && ext_active
                         && d.metrics.internet_ms.is_none()
                     {
                         "Pendiente de SSH real".to_string()
-                    } else {
+                    } else if ext_active {
                         format!(
                             "{} / {} / {}",
                             backend::format_ms(d.metrics.min_internet_ms),
                             backend::format_ms(d.metrics.avg_internet_ms),
                             backend::format_ms(d.metrics.max_internet_ms)
                         )
+                    } else {
+                        String::new()
                     },
                 ),
                 model_text: SharedString::from(d.model.as_str()),
@@ -888,24 +1095,30 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 fault_mode: SharedString::from(fault_key(d.fault_mode)),
                 paused: d.paused,
                 chart_local_path: SharedString::from(backend::build_line_path_commands(
-                    &d.history, false, 300.0, 96.0, ceil,
+                    &d.history, false, 300.0, 96.0, l_ceil,
                 )),
-                chart_wan_path: SharedString::from(if d.supports_internet_ping {
-                    backend::build_dashed_line_path_commands(
-                        &d.history, true, 300.0, 96.0, ceil, 6.0, 3.0,
-                    )
+                chart_wan_path: SharedString::from(if dual_charts {
+                    backend::build_line_path_commands(&d.history, true, 300.0, 96.0, e_ceil)
                 } else {
                     String::new()
                 }),
-                chart_loss_path: SharedString::from(backend::build_loss_bars_path(
-                    &d.history, 300.0, 96.0, 24.0,
+                chart_loss_path: SharedString::from(backend::build_loss_bars_path_for(
+                    &d.history, false, 300.0, 96.0, 24.0,
                 )),
-                chart_mid_label: SharedString::from(mid_lbl),
-                chart_max_label: SharedString::from(max_lbl),
+                chart_ext_loss_path: SharedString::from(if dual_charts {
+                    backend::build_loss_bars_path_for(&d.history, true, 300.0, 96.0, 24.0)
+                } else {
+                    String::new()
+                }),
+                chart_mid_label: SharedString::from(l_mid_lbl),
+                chart_max_label: SharedString::from(l_max_lbl),
+                chart_ext_mid_label: SharedString::from(e_mid_lbl),
+                chart_ext_max_label: SharedString::from(e_max_lbl),
                 chart_t1: SharedString::from(t1),
                 chart_t2: SharedString::from(t2),
                 chart_t3: SharedString::from(t3),
-                chart_samples_text: SharedString::from(count_txt),
+                chart_samples_text: SharedString::from(l_count_txt),
+                chart_ext_samples_text: SharedString::from(e_count_txt),
             });
         } else {
             ui.set_inspector(InspectorData::default());
@@ -1009,12 +1222,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(u) = w.upgrade() else { return };
             let r = rt.borrow();
             let pk = picker.as_str();
-            let (title, mut selected_id, opts) = build_picker_options(&r, pk);
+            let ft = u.get_form_type_id().to_string();
+            let fo = u.get_form_outbound_interface().to_string();
+            let (title, mut selected_id, opts) = build_picker_options(&r, pk, &ft, &fo);
             match pk {
-                "form_type" => selected_id = u.get_form_type_id().to_string(),
+                "form_type" => selected_id = ft,
                 "form_group" => selected_id = u.get_form_group_id().to_string(),
                 "form_parent" => selected_id = u.get_form_parent_id().to_string(),
                 "form_protocol" => selected_id = u.get_form_protocol_id().to_string(),
+                "form_outbound_iface" => selected_id = fo,
                 "form_cred_profile" => selected_id = u.get_form_cred_profile_id().to_string(),
                 _ => {}
             }
@@ -1074,8 +1290,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 "form_type" => {
                     let dt = parse_device_type(v);
-                    u.set_form_type_id(SharedString::from(v));
+                    u.set_form_type_id(SharedString::from(backend::device_type_key(dt)));
                     u.set_form_type_label(SharedString::from(backend::device_type_label(dt)));
+                    apply_form_type_capabilities(&u, dt);
                 }
                 "form_group" => {
                     u.set_form_group_id(SharedString::from(v));
@@ -1112,6 +1329,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         String::new()
                     }));
+                }
+                "form_outbound_iface" => {
+                    u.set_form_outbound_interface(SharedString::from(v));
+                    u.set_form_outbound_interface_label(SharedString::from(
+                        backend::outbound_interface_label(v),
+                    ));
                 }
                 "form_cred_profile" => {
                     u.set_form_cred_profile_id(SharedString::from(v));
@@ -1794,11 +2017,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 u.set_form_username("".into());
                 u.set_form_password("".into());
                 u.set_form_supports_wan(true);
+                u.set_form_outbound_interface("default".into());
+                u.set_form_outbound_interface_label("Ruta predeterminada".into());
+                u.set_form_wan_interface_label("".into());
                 u.set_form_wan_target(wan_target.into());
                 u.set_form_warn_local(warn_l.into());
                 u.set_form_warn_wan(warn_w.into());
                 u.set_form_notes("".into());
                 u.set_form_error("".into());
+                apply_form_type_capabilities(&u, DeviceType::Mikrotik);
                 u.set_device_modal_open(true);
             }
         });
@@ -1868,11 +2095,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     u.set_form_username(d.username.into());
                     u.set_form_password("".into());
                     u.set_form_supports_wan(d.supports_internet_ping);
+                    u.set_form_outbound_interface(d.outbound_interface.clone().into());
+                    u.set_form_outbound_interface_label(SharedString::from(
+                        backend::outbound_interface_label(&d.outbound_interface),
+                    ));
+                    u.set_form_wan_interface_label(d.wan_interface_label.into());
                     u.set_form_wan_target(d.internet_target.into());
                     u.set_form_warn_local(SharedString::from(format!("{:.0}", d.warn_local_ms)));
                     u.set_form_warn_wan(SharedString::from(format!("{:.0}", d.warn_internet_ms)));
                     u.set_form_notes(d.notes.into());
                     u.set_form_error("".into());
+                    apply_form_type_capabilities(&u, d.device_type);
                     u.set_device_modal_open(true);
                 }
             }
@@ -1951,6 +2184,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 },
                 internet_target: wan_target,
                 supports_internet_ping: u.get_form_supports_wan(),
+                outbound_interface: u.get_form_outbound_interface().to_string(),
+                wan_interface_label: u.get_form_wan_interface_label().to_string(),
                 warn_local_ms: warn_l,
                 warn_internet_ms: warn_w,
                 model: u.get_form_model().to_string(),
@@ -1968,19 +2203,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.secrets = secrets;
             match res {
                 Ok(dev_id) => {
-                    r.selected_device_id = Some(dev_id);
+                    r.selected_device_id = Some(dev_id.clone());
                     r.editing_device_id = None;
                     u.set_device_modal_open(false);
                     u.set_form_password("".into());
                     r.push_toast(
                         EventSeverity::Info,
                         if is_edit {
-                            "Equipo actualizado".into()
+                            "Elemento actualizado".into()
                         } else {
-                            "Equipo añadido a la red".into()
+                            "Elemento añadido a la red".into()
                         },
                         String::new(),
                     );
+                    if !r.state.settings.simulation_mode {
+                        let ids = vec![dev_id];
+                        let _ = start_real_poll_wave(&mut r, Some(&ids), false);
+                    }
                     backend::save_state(&r.state);
                     sync_ui_from_state(&u, &r);
                     refresh_tray(&r);
@@ -2561,15 +2800,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     win_platform::TrayAction::PollAll => {
                         let mut r = rt.borrow_mut();
-                        let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xFEED);
-                        let evs = backend::run_poll_cycle(&mut r.state, None, &mut rng);
-                        r.last_poll_ms = backend::now_ms();
-                        if let Some(first) = evs.first() {
-                            r.push_toast(
-                                first.severity,
-                                format!("{}: {}", first.device_name, first.title),
-                                first.detail.clone(),
-                            );
+                        if r.state.settings.simulation_mode {
+                            let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xFEED);
+                            let evs = backend::run_poll_cycle(&mut r.state, None, &mut rng);
+                            r.last_poll_ms = backend::now_ms();
+                            if let Some(first) = evs.first() {
+                                r.push_toast(
+                                    first.severity,
+                                    format!("{}: {}", first.device_name, first.title),
+                                    first.detail.clone(),
+                                );
+                            }
+                        } else {
+                            let _ = start_real_poll_wave(&mut r, None, true);
                         }
                         if let Some(u) = w.upgrade() {
                             sync_ui_from_state(&u, &r);
@@ -2721,6 +2964,7 @@ fn start_real_poll_wave(
             host: d.host.clone(),
             port: d.port,
             protocol: d.protocol,
+            is_domain_target: backend::element_capabilities(d.device_type).is_domain_target,
         })
         .collect();
     let count = targets.len();

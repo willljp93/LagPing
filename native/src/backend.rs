@@ -8,10 +8,11 @@ use serde::{Deserialize, Serialize};
 use crate::models::{
     AccentPresetId, AppSettings, AppState, CardColumnsOption, CardSizeOption, CredentialMode,
     CredentialProfile, DashboardSummary, DashboardViewMode, DeviceFilter, DeviceFormInput,
-    DeviceGroup, DeviceMetrics, DeviceStatus, DeviceType, EffectiveCredential, EventSeverity,
-    FaultMode, LatencySample, NetworkDevice, NetworkEvent, ProbeMethod, ProbeResult, ProtocolType,
-    ResolvedAccent, SidebarMode, TerminalLine, TerminalLineKind, TextSizeOption, ThemeMode,
-    TopologyEdgeLayout, TopologyLayout, TopologyNodeLayout, WindowMaterial,
+    DeviceGroup, DeviceMetrics, DeviceStatus, DeviceType, EffectiveCredential,
+    ElementCapabilities, EventSeverity, ExternalCheckStatus, FaultMode, LatencySample,
+    NetworkDevice, NetworkEvent, ProbeMethod, ProbeResult, ProtocolType, ResolvedAccent,
+    SidebarMode, TerminalLine, TerminalLineKind, TextSizeOption, ThemeMode, TopologyEdgeLayout,
+    TopologyLayout, TopologyNodeLayout, WindowMaterial,
 };
 
 pub const APP_BRAND_NAME: &str = "LagPing";
@@ -166,14 +167,216 @@ pub fn prune_expired_toasts(toasts: &mut Vec<crate::models::ToastMessage>, now: 
 // Etiquetas en español
 // -----------------------------------------------------------------------------
 
+const PROTOCOLS_ICMP_ONLY: &[ProtocolType] = &[ProtocolType::Icmp];
+const PROTOCOLS_ICMP_SSH: &[ProtocolType] = &[ProtocolType::Icmp, ProtocolType::Ssh];
+const PROTOCOLS_MIKROTIK: &[ProtocolType] = &[
+    ProtocolType::Icmp,
+    ProtocolType::Ssh,
+    ProtocolType::ApiMikrotik,
+];
+const PROTOCOLS_UBNT: &[ProtocolType] = &[
+    ProtocolType::Icmp,
+    ProtocolType::Ssh,
+    ProtocolType::ApiUbnt,
+];
+
+/// Orden oficial agrupado para selectores de tipo de elemento.
+#[allow(dead_code)]
+pub const ALL_DEVICE_TYPES_GROUPED: &[DeviceType] = &[
+    DeviceType::Mikrotik,
+    DeviceType::Ubnt,
+    DeviceType::ApWifi,
+    DeviceType::WifiClient,
+    DeviceType::Switch,
+    DeviceType::Pc,
+    DeviceType::IpTarget,
+    DeviceType::DomainTarget,
+    DeviceType::Wan,
+];
+
+/// Matriz centralizada de capacidades reales por tipo de elemento.
+pub fn element_capabilities(t: DeviceType) -> ElementCapabilities {
+    match t {
+        DeviceType::Mikrotik => ElementCapabilities {
+            category_label: "Equipos y dispositivos",
+            allowed_protocols: PROTOCOLS_MIKROTIK,
+            default_protocol: ProtocolType::Ssh,
+            supports_credentials: true,
+            supports_ssh_terminal: true,
+            supports_remote_ping: true,
+            supports_outbound_interface: true,
+            is_domain_target: false,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::Ubnt => ElementCapabilities {
+            category_label: "Equipos y dispositivos",
+            allowed_protocols: PROTOCOLS_UBNT,
+            default_protocol: ProtocolType::ApiUbnt,
+            supports_credentials: true,
+            supports_ssh_terminal: true,
+            supports_remote_ping: true,
+            supports_outbound_interface: false,
+            is_domain_target: false,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::ApWifi => ElementCapabilities {
+            category_label: "Equipos y dispositivos",
+            allowed_protocols: PROTOCOLS_ICMP_SSH,
+            default_protocol: ProtocolType::Ssh,
+            supports_credentials: true,
+            supports_ssh_terminal: true,
+            supports_remote_ping: false,
+            supports_outbound_interface: false,
+            is_domain_target: false,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::WifiClient => ElementCapabilities {
+            category_label: "Equipos y dispositivos",
+            allowed_protocols: PROTOCOLS_ICMP_ONLY,
+            default_protocol: ProtocolType::Icmp,
+            supports_credentials: false,
+            supports_ssh_terminal: false,
+            supports_remote_ping: false,
+            supports_outbound_interface: false,
+            is_domain_target: false,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::Switch => ElementCapabilities {
+            category_label: "Equipos y dispositivos",
+            allowed_protocols: PROTOCOLS_MIKROTIK,
+            default_protocol: ProtocolType::Ssh,
+            supports_credentials: true,
+            supports_ssh_terminal: true,
+            supports_remote_ping: false,
+            supports_outbound_interface: false,
+            is_domain_target: false,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::Pc => ElementCapabilities {
+            category_label: "Equipos y dispositivos",
+            allowed_protocols: PROTOCOLS_ICMP_SSH,
+            default_protocol: ProtocolType::Icmp,
+            supports_credentials: true,
+            supports_ssh_terminal: true,
+            supports_remote_ping: false,
+            supports_outbound_interface: false,
+            is_domain_target: false,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::IpTarget => ElementCapabilities {
+            category_label: "Destinos y conectividad",
+            allowed_protocols: PROTOCOLS_ICMP_ONLY,
+            default_protocol: ProtocolType::Icmp,
+            supports_credentials: false,
+            supports_ssh_terminal: false,
+            supports_remote_ping: false,
+            supports_outbound_interface: false,
+            is_domain_target: false,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::DomainTarget => ElementCapabilities {
+            category_label: "Destinos y conectividad",
+            allowed_protocols: PROTOCOLS_ICMP_ONLY,
+            default_protocol: ProtocolType::Icmp,
+            supports_credentials: false,
+            supports_ssh_terminal: false,
+            supports_remote_ping: false,
+            supports_outbound_interface: false,
+            is_domain_target: true,
+            is_wan_connection: false,
+            local_label: "Latencia local",
+            local_loss_label: "Pérdida local",
+        },
+        DeviceType::Wan => ElementCapabilities {
+            category_label: "Destinos y conectividad",
+            allowed_protocols: PROTOCOLS_ICMP_ONLY,
+            default_protocol: ProtocolType::Icmp,
+            supports_credentials: false,
+            supports_ssh_terminal: false,
+            supports_remote_ping: false,
+            supports_outbound_interface: false,
+            is_domain_target: false,
+            is_wan_connection: true,
+            local_label: "Latencia",
+            local_loss_label: "Pérdida",
+        },
+    }
+}
+
+pub fn effective_remote_ping_enabled(device: &NetworkDevice) -> bool {
+    element_capabilities(device.device_type).supports_remote_ping && device.supports_internet_ping
+}
+
+pub fn outbound_interface_label(id: &str) -> String {
+    match id.trim() {
+        "" | "default" => "Ruta predeterminada".to_string(),
+        other => other.to_string(),
+    }
+}
+
+pub fn external_status_key(s: ExternalCheckStatus) -> &'static str {
+    match s {
+        ExternalCheckStatus::Disabled => "disabled",
+        ExternalCheckStatus::Unavailable => "unavailable",
+        ExternalCheckStatus::PendingSsh => "pending_ssh",
+        ExternalCheckStatus::InsufficientData => "insufficient_data",
+        ExternalCheckStatus::Ok => "ok",
+        ExternalCheckStatus::Degraded => "high_latency",
+        ExternalCheckStatus::Failed => "external_failed",
+    }
+}
+
+pub fn external_status_label(s: ExternalCheckStatus) -> &'static str {
+    match s {
+        ExternalCheckStatus::Disabled => "Comprobación deshabilitada",
+        ExternalCheckStatus::Unavailable => "Comprobación no disponible",
+        ExternalCheckStatus::PendingSsh => "Pendiente de SSH",
+        ExternalCheckStatus::InsufficientData => "Sin datos suficientes",
+        ExternalCheckStatus::Ok => "En línea",
+        ExternalCheckStatus::Degraded => "Latencia elevada",
+        ExternalCheckStatus::Failed => "Conectividad externa fallida",
+    }
+}
+
+pub fn device_type_key(t: DeviceType) -> &'static str {
+    match t {
+        DeviceType::Mikrotik => "mikrotik",
+        DeviceType::Ubnt => "ubnt",
+        DeviceType::ApWifi => "ap_wifi",
+        DeviceType::WifiClient => "wifi_client",
+        DeviceType::Switch => "switch",
+        DeviceType::Pc => "pc",
+        DeviceType::IpTarget => "ip_target",
+        DeviceType::DomainTarget => "domain_target",
+        DeviceType::Wan => "wan",
+    }
+}
+
 pub fn device_type_label(t: DeviceType) -> &'static str {
     match t {
-        DeviceType::Wan => "Salida WAN",
         DeviceType::Mikrotik => "MikroTik",
-        DeviceType::Ubnt => "Ubiquiti (UBNT)",
+        DeviceType::Ubnt => "Ubiquiti",
+        DeviceType::ApWifi => "AP Wi-Fi (otros fabricantes)",
+        DeviceType::WifiClient => "Cliente Wi-Fi",
         DeviceType::Switch => "Switch",
-        DeviceType::ApWifi => "AP Wi-Fi",
-        DeviceType::Pc => "Estación / PC",
+        DeviceType::Pc => "PC / Estación de trabajo",
+        DeviceType::IpTarget => "Destino IP",
+        DeviceType::DomainTarget => "Destino por dominio",
+        DeviceType::Wan => "Conexión WAN",
     }
 }
 
@@ -198,9 +401,61 @@ pub fn default_port(p: ProtocolType) -> u16 {
 pub fn status_label(s: DeviceStatus) -> &'static str {
     match s {
         DeviceStatus::Online => "En línea",
-        DeviceStatus::Degraded => "Latencia alta",
+        DeviceStatus::Degraded => "Latencia elevada",
         DeviceStatus::Offline => "Sin respuesta",
         DeviceStatus::Paused => "En pausa",
+    }
+}
+
+/// Estado visual enriquecido de 7 estados sin confundir fallo externo con caída local.
+pub fn visual_status(device: &NetworkDevice, _simulation_mode: bool) -> (&'static str, &'static str) {
+    if device.paused {
+        return ("paused", "En pausa");
+    }
+    if device.history.is_empty() {
+        return ("insufficient_data", "Sin datos suficientes");
+    }
+    if device.status == DeviceStatus::Offline {
+        if device.metrics.last_dns_error.is_some() {
+            return ("offline", "Sin respuesta (DNS)");
+        }
+        return ("offline", "Sin respuesta");
+    }
+    if effective_remote_ping_enabled(device)
+        && device.metrics.external_status == ExternalCheckStatus::Failed
+    {
+        return ("external_failed", "Conectividad externa fallida");
+    }
+    if device.status == DeviceStatus::Degraded {
+        return ("degraded", "Latencia elevada");
+    }
+    ("online", "En línea")
+}
+
+/// Normaliza protocolo, credenciales y metadatos según la matriz de capacidades sin borrar config remota guardada.
+pub fn sanitize_device_for_capabilities(dev: &mut NetworkDevice) {
+    let caps = element_capabilities(dev.device_type);
+    if !caps.allowed_protocols.contains(&dev.protocol) {
+        dev.protocol = caps.default_protocol;
+        dev.port = default_port(dev.protocol);
+    }
+    if dev.protocol == ProtocolType::Icmp {
+        dev.port = 0;
+    } else if dev.port == 0 {
+        dev.port = default_port(dev.protocol);
+    }
+    if !caps.supports_credentials {
+        dev.credential_mode = CredentialMode::None;
+        dev.credential_profile_id = None;
+        dev.username.clear();
+    }
+    if dev.outbound_interface.trim().is_empty() {
+        dev.outbound_interface = "default".to_string();
+    }
+    if !caps.supports_remote_ping {
+        dev.metrics.external_status = ExternalCheckStatus::Unavailable;
+    } else if !dev.supports_internet_ping {
+        dev.metrics.external_status = ExternalCheckStatus::Disabled;
     }
 }
 
@@ -405,39 +660,56 @@ pub fn get_diagnosis_label_for_mode(
     device: &NetworkDevice,
     simulation_mode: bool,
 ) -> Option<String> {
-    if device.paused {
+    if device.paused || device.history.is_empty() {
         return None;
     }
+    let remote_active = effective_remote_ping_enabled(device);
     if device.status == DeviceStatus::Offline {
-        return Some("Fallo LAN / enlace".to_string());
+        if let Some(err) = &device.metrics.last_dns_error {
+            return Some(if err.len() > 26 { "Error DNS".to_string() } else { err.clone() });
+        }
+        return Some(if element_capabilities(device.device_type).is_wan_connection {
+            "Sin respuesta externa".to_string()
+        } else {
+            "Sin respuesta local".to_string()
+        });
+    }
+    if remote_active && device.metrics.external_status == ExternalCheckStatus::Failed {
+        return Some("Conectividad externa fallida".to_string());
     }
     if simulation_mode
+        && remote_active
         && device.metrics.local_ms.is_some()
-        && device.supports_internet_ping
         && device.metrics.internet_ms.is_none()
     {
-        return Some("Fallo WAN / ISP".to_string());
+        return Some("Conectividad externa fallida".to_string());
     }
     if device.metrics.packet_loss_pct >= 12.0 {
-        return Some(format!("Pérdida {:.0}%", device.metrics.packet_loss_pct));
+        return Some(format!("Pérdida local {:.0}%", device.metrics.packet_loss_pct));
+    }
+    if remote_active && device.metrics.external_packet_loss_pct.unwrap_or(0.0) >= 12.0 {
+        return Some(format!(
+            "Pérdida externa {:.0}%",
+            device.metrics.external_packet_loss_pct.unwrap_or(0.0)
+        ));
     }
     let local_high = device
         .metrics
         .local_ms
         .map(|v| v > device.warn_local_ms)
         .unwrap_or(false);
-    let wan_high = device.supports_internet_ping
+    let ext_high = remote_active
         && device
             .metrics
             .internet_ms
             .map(|v| v > device.warn_internet_ms)
             .unwrap_or(false);
-    if local_high && wan_high {
-        Some("LAN y WAN lentas".to_string())
-    } else if wan_high {
-        Some("Latencia WAN alta".to_string())
+    if local_high && ext_high {
+        Some("Latencia local y externa".to_string())
+    } else if ext_high {
+        Some("Latencia externa elevada".to_string())
     } else if local_high {
-        Some("Latencia LAN alta".to_string())
+        Some("Latencia local elevada".to_string())
     } else {
         None
     }
@@ -493,27 +765,32 @@ pub fn get_effective_credential(
 fn baseline_for_type(t: DeviceType) -> (f64, f64) {
     match t {
         DeviceType::Wan => (28.0, 0.0),
+        DeviceType::IpTarget => (24.5, 0.0),
+        DeviceType::DomainTarget => (29.2, 0.0),
         DeviceType::Mikrotik => (1.3, 31.5),
-        DeviceType::Switch => (0.9, 32.2),
+        DeviceType::Switch => (0.9, 0.0),
         DeviceType::Ubnt => (9.5, 42.0),
-        DeviceType::ApWifi => (3.8, 35.4),
-        DeviceType::Pc => (1.9, 34.0),
+        DeviceType::ApWifi => (3.8, 0.0),
+        DeviceType::WifiClient => (11.4, 0.0),
+        DeviceType::Pc => (1.9, 0.0),
     }
 }
 
 fn generate_sample(
     device_type: DeviceType,
-    supports_internet_ping: bool,
+    remote_enabled: bool,
     fault_mode: FaultMode,
     ts: i64,
     rng: &mut Rng,
 ) -> LatencySample {
+    let active_remote = element_capabilities(device_type).supports_remote_ping && remote_enabled;
     if fault_mode == FaultMode::Offline {
         return LatencySample {
             ts,
             local_ms: None,
             internet_ms: None,
             packet_loss_pct: 100.0,
+            external_packet_loss_pct: if active_remote { Some(100.0) } else { None },
         };
     }
 
@@ -521,15 +798,15 @@ fn generate_sample(
     let local_noise = rng.range(-0.35, 1.4).max(-base_local * 0.35);
     let wan_noise = rng.range(-2.5, 6.5);
 
-    let (local_ms, internet_ms, loss) = match fault_mode {
+    let (local_ms, internet_ms, loss, ext_loss) = match fault_mode {
         FaultMode::HighLatency => {
             let l = round1((base_local * 3.1 + rng.range(18.0, 36.0)).max(1.0));
-            let w = if supports_internet_ping {
-                Some(round1(base_wan + rng.range(95.0, 145.0)))
+            let (w, el) = if active_remote {
+                (Some(round1(base_wan + rng.range(95.0, 145.0))), Some(round1(rng.range(0.0, 6.0))))
             } else {
-                None
+                (None, None)
             };
-            (Some(l), w, round1(rng.range(1.0, 5.0)))
+            (Some(l), w, round1(rng.range(1.0, 5.0)), el)
         }
         FaultMode::PacketLoss => {
             let drop_local = rng.next_f64() < 0.25;
@@ -538,21 +815,23 @@ fn generate_sample(
             } else {
                 Some(round1((base_local + rng.range(6.0, 22.0)).max(0.5)))
             };
-            let w = if !supports_internet_ping || drop_local {
-                None
+            let (w, el) = if !active_remote {
+                (None, None)
+            } else if drop_local {
+                (None, Some(100.0))
             } else {
-                Some(round1(base_wan + rng.range(28.0, 74.0)))
+                (Some(round1(base_wan + rng.range(28.0, 74.0))), Some(round1(rng.range(15.0, 40.0))))
             };
-            (l, w, round1(rng.range(18.0, 42.0)))
+            (l, w, round1(rng.range(18.0, 42.0)), el)
         }
         FaultMode::None | FaultMode::Offline => {
             let l = round1((base_local + local_noise).max(0.4));
-            let w = if supports_internet_ping {
-                Some(round1((base_wan + wan_noise).max(8.0)))
+            let (w, el) = if active_remote {
+                (Some(round1((base_wan + wan_noise).max(8.0))), Some(0.0))
             } else {
-                None
+                (None, None)
             };
-            (Some(l), w, 0.0)
+            (Some(l), w, 0.0, el)
         }
     };
 
@@ -561,17 +840,22 @@ fn generate_sample(
         local_ms,
         internet_ms,
         packet_loss_pct: loss,
+        external_packet_loss_pct: ext_loss,
     }
 }
 
 fn compute_metrics_from_history(
     history: &[LatencySample],
     device_type: DeviceType,
+    remote_enabled: bool,
+    warn_internet_ms: f64,
     prev_uptime: &str,
     now_ts: i64,
     fault_mode: FaultMode,
     rng: &mut Rng,
 ) -> DeviceMetrics {
+    let caps = element_capabilities(device_type);
+    let active_remote = caps.supports_remote_ping && remote_enabled;
     let last = history.last();
     let locals: Vec<f64> = history.iter().filter_map(|s| s.local_ms).collect();
     let wans: Vec<f64> = history.iter().filter_map(|s| s.internet_ms).collect();
@@ -613,7 +897,7 @@ fn compute_metrics_from_history(
         0.0
     };
 
-    let cpu_pct = if fault_mode == FaultMode::Offline || device_type == DeviceType::Wan {
+    let cpu_pct = if fault_mode == FaultMode::Offline || !caps.supports_credentials {
         None
     } else {
         let base = match device_type {
@@ -622,21 +906,61 @@ fn compute_metrics_from_history(
             DeviceType::Ubnt => 28,
             DeviceType::ApWifi => 22,
             DeviceType::Pc => 19,
-            DeviceType::Wan => 0,
+            _ => 0,
         };
-        let extra = if fault_mode == FaultMode::HighLatency {
-            16
-        } else {
-            0
-        };
+        let extra = if fault_mode == FaultMode::HighLatency { 16 } else { 0 };
         Some((base + extra + (rng.range(-4.0, 9.0) as i32)).clamp(2, 98))
+    };
+
+    let ext_ms = if active_remote {
+        last.and_then(|s| s.internet_ms)
+    } else {
+        None
+    };
+    let ext_loss = if active_remote {
+        last.and_then(|s| s.external_packet_loss_pct)
+    } else {
+        None
+    };
+    let ext_status = if !caps.supports_remote_ping {
+        ExternalCheckStatus::Unavailable
+    } else if !remote_enabled {
+        ExternalCheckStatus::Disabled
+    } else if let Some(ms) = ext_ms {
+        if ms > warn_internet_ms || ext_loss.unwrap_or(0.0) >= 12.0 {
+            ExternalCheckStatus::Degraded
+        } else {
+            ExternalCheckStatus::Ok
+        }
+    } else if last.is_some() {
+        ExternalCheckStatus::Failed
+    } else {
+        ExternalCheckStatus::InsufficientData
     };
 
     DeviceMetrics {
         local_ms: last.and_then(|s| s.local_ms),
-        internet_ms: last.and_then(|s| s.internet_ms),
+        internet_ms: ext_ms,
         jitter_ms,
         packet_loss_pct: last.map(|s| s.packet_loss_pct).unwrap_or(0.0),
+        external_packet_loss_pct: ext_loss,
+        external_status: ext_status,
+        local_probe_method: if caps.is_domain_target {
+            "DNS+ICMP (sim.)".to_string()
+        } else {
+            "ICMP (sim.)".to_string()
+        },
+        last_resolved_ip: if caps.is_domain_target {
+            Some("1.1.1.1".to_string())
+        } else {
+            None
+        },
+        last_dns_error: None,
+        external_last_checked_ts: if active_remote && ext_ms.is_some() {
+            Some(now_ts)
+        } else {
+            None
+        },
         cpu_pct,
         uptime_text: if fault_mode == FaultMode::Offline {
             "0m".to_string()
@@ -646,9 +970,9 @@ fn compute_metrics_from_history(
         avg_local_ms: avg_l,
         min_local_ms: min_l,
         max_local_ms: max_l,
-        avg_internet_ms: avg_w,
-        min_internet_ms: min_w,
-        max_internet_ms: max_w,
+        avg_internet_ms: if active_remote { avg_w } else { None },
+        min_internet_ms: if active_remote { min_w } else { None },
+        max_internet_ms: if active_remote { max_w } else { None },
         last_checked_ts: now_ts,
     }
 }
@@ -663,16 +987,19 @@ pub fn evaluate_status(device: &NetworkDevice, sample: &LatencySample) -> Device
     if sample.packet_loss_pct >= 12.0 {
         return DeviceStatus::Degraded;
     }
+    let remote_active = effective_remote_ping_enabled(device);
     let local_bad = sample
         .local_ms
         .map(|v| v > device.warn_local_ms)
         .unwrap_or(true);
-    let wan_bad = device.supports_internet_ping
-        && sample
+    let ext_bad = remote_active
+        && (sample
             .internet_ms
             .map(|v| v > device.warn_internet_ms)
-            .unwrap_or(false);
-    if local_bad || wan_bad {
+            .unwrap_or(false)
+            || sample.external_packet_loss_pct.unwrap_or(0.0) >= 12.0
+            || device.metrics.external_status == ExternalCheckStatus::Failed);
+    if local_bad || ext_bad {
         DeviceStatus::Degraded
     } else {
         DeviceStatus::Online
@@ -720,6 +1047,8 @@ fn seed_device(
     credential_profile_id: Option<&str>,
     internet_target: &str,
     supports_internet_ping: bool,
+    outbound_interface: &str,
+    wan_interface_label: &str,
     warn_local_ms: f64,
     warn_internet_ms: f64,
     model: &str,
@@ -731,18 +1060,34 @@ fn seed_device(
     interval_sec: u32,
     rng: &mut Rng,
 ) -> NetworkDevice {
+    let caps = element_capabilities(device_type);
+    let effective_proto = if caps.allowed_protocols.contains(&protocol) {
+        protocol
+    } else {
+        caps.default_protocol
+    };
+    let effective_remote = caps.supports_remote_ping && supports_internet_ping;
     let mut history = Vec::with_capacity(MAX_HISTORY_SAMPLES);
     for i in (0..MAX_HISTORY_SAMPLES).rev() {
         let ts = now_ts - (i as i64) * (interval_sec as i64) * 1000;
         history.push(generate_sample(
             device_type,
-            supports_internet_ping,
+            effective_remote,
             fault_mode,
             ts,
             rng,
         ));
     }
-    let metrics = compute_metrics_from_history(&history, device_type, uptime_text, now_ts, fault_mode, rng);
+    let metrics = compute_metrics_from_history(
+        &history,
+        device_type,
+        effective_remote,
+        warn_internet_ms,
+        uptime_text,
+        now_ts,
+        fault_mode,
+        rng,
+    );
     let mut dev = NetworkDevice {
         id: id.to_string(),
         name: name.to_string(),
@@ -750,13 +1095,16 @@ fn seed_device(
         device_type,
         group_id: group_id.to_string(),
         parent_id: parent_id.map(|s| s.to_string()),
-        protocol,
-        port,
-        username: username.to_string(),
-        credential_mode,
-        credential_profile_id: credential_profile_id.map(|s| s.to_string()),
+        protocol: effective_proto,
+        port: if effective_proto == ProtocolType::Icmp { 0 } else if port == 0 { default_port(effective_proto) } else { port },
+        username: if caps.supports_credentials { username.to_string() } else { String::new() },
+        credential_mode: if caps.supports_credentials { credential_mode } else { CredentialMode::None },
+        credential_profile_id: if caps.supports_credentials { credential_profile_id.map(|s| s.to_string()) } else { None },
         internet_target: internet_target.to_string(),
         supports_internet_ping,
+        outbound_interface: if outbound_interface.trim().is_empty() { "default".to_string() } else { outbound_interface.trim().to_string() },
+        wan_interface_label: wan_interface_label.trim().to_string(),
+        local_check_enabled: true,
         warn_local_ms,
         warn_internet_ms,
         model: model.to_string(),
@@ -768,6 +1116,7 @@ fn seed_device(
         metrics,
         history,
     };
+    sanitize_device_for_capabilities(&mut dev);
     if let Some(last) = dev.history.last().cloned() {
         dev.status = evaluate_status(&dev, &last);
     }
@@ -783,7 +1132,7 @@ pub fn create_initial_state() -> AppState {
         DeviceGroup { id: "grp-core".into(), name: "Núcleo y Enrutamiento".into(), order: 1 },
         DeviceGroup { id: "grp-wisp".into(), name: "Enlaces UBNT".into(), order: 2 },
         DeviceGroup { id: "grp-wifi".into(), name: "Acceso Wi-Fi".into(), order: 3 },
-        DeviceGroup { id: "grp-hosts".into(), name: "Estaciones y Servidores".into(), order: 4 },
+        DeviceGroup { id: "grp-hosts".into(), name: "Estaciones y Destinos".into(), order: 4 },
     ];
 
     let credential_profiles = vec![
@@ -803,15 +1152,15 @@ pub fn create_initial_state() -> AppState {
 
     let iv = settings.poll_interval_sec;
     let devices = vec![
-        seed_device("dev-wan-1", "Cloudflare DNS (Salida WAN)", "1.1.1.1", DeviceType::Wan, "grp-core", None, ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, 85.0, 120.0, "Referencia pública", "Anycast", "Destino principal usado para verificar salida externa desde MikroTik y UBNT.", FaultMode::None, "—", now, iv, &mut rng),
-        seed_device("dev-mk-core", "MikroTik Core CCR", "192.168.88.1", DeviceType::Mikrotik, "grp-core", Some("dev-wan-1"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", true, 15.0, 85.0, "CCR2004-16G-2S+", "RouterOS 7.16.1", "Router de borde principal. Ejecuta ping remoto hacia 1.1.1.1 por SSH.", FaultMode::None, "42d 11h 18m", now, iv, &mut rng),
-        seed_device("dev-sw-main", "Switch Principal Rack A", "192.168.88.2", DeviceType::Switch, "grp-core", Some("dev-mk-core"), ProtocolType::ApiMikrotik, 8728, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "8.8.8.8", true, 12.0, 90.0, "CRS326-24G-2S+RM", "RouterOS 7.15.3", "Distribuye troncales hacia enlaces exteriores, AP Wi-Fi y estaciones.", FaultMode::None, "64d 03h 52m", now, iv, &mut rng),
-        seed_device("dev-ubnt-torre", "UBNT PtP Torre Norte", "10.10.20.11", DeviceType::Ubnt, "grp-wisp", Some("dev-mk-core"), ProtocolType::ApiUbnt, 443, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", true, 25.0, 95.0, "LiteBeam 5AC Gen2", "airOS WA.v8.7.11", "Enlace troncal punto a punto hacia edificio anexo (señal -58 dBm).", FaultMode::None, "19d 21h 04m", now, iv, &mut rng),
-        seed_device("dev-ubnt-sur", "UBNT Enlace Almacén Sur", "10.10.20.14", DeviceType::Ubnt, "grp-wisp", Some("dev-ubnt-torre"), ProtocolType::Ssh, 22, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "8.8.8.8", true, 28.0, 95.0, "NanoStation 5AC Loco", "airOS WA.v8.7.11", "Estación receptora con interferencia moderada en horas pico.", FaultMode::HighLatency, "7d 09h 31m", now, iv, &mut rng),
-        seed_device("dev-ap-oficina", "AP Wi-Fi Oficina Central", "192.168.88.21", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::ApiUbnt, 443, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", true, 20.0, 90.0, "UniFi U6 Pro", "6.6.73", "Cobertura principal 2.4/5 GHz en planta baja.", FaultMode::None, "31d 14h 22m", now, iv, &mut rng),
-        seed_device("dev-ap-patio", "AP Wi-Fi Terraza / Patio", "192.168.88.22", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", true, 20.0, 90.0, "MikroTik cAP ax", "RouterOS 7.16.1", "Revisión pendiente de conector PoE exterior.", FaultMode::Offline, "0m", now, iv, &mut rng),
-        seed_device("dev-pc-admin", "PC Administración", "192.168.88.105", DeviceType::Pc, "grp-hosts", Some("dev-sw-main"), ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, 25.0, 95.0, "Windows 11 Pro", "24H2", "Equipo principal de escritorio desde donde se supervisa la red.", FaultMode::None, "3d 06h 15m", now, iv, &mut rng),
-        seed_device("dev-srv-backup", "Servidor Local Respaldo", "192.168.88.50", DeviceType::Pc, "grp-hosts", Some("dev-sw-main"), ProtocolType::Ssh, 22, "ops", CredentialMode::Custom, None, "1.1.1.1", true, 18.0, 90.0, "Debian 12 LTS", "Kernel 6.1", "Almacena copias de configuración exportadas de RouterOS.", FaultMode::None, "118d 02h 47m", now, iv, &mut rng),
+        seed_device("dev-wan-1", "Fibra ISP Principal", "1.1.1.1", DeviceType::Wan, "grp-core", None, ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, "default", "WAN1 · Fibra", 85.0, 120.0, "Enlace salida", "Anycast", "Sondeo directo de salida a Internet asociado al borde principal.", FaultMode::None, "—", now, iv, &mut rng),
+        seed_device("dev-mk-core", "MikroTik Core CCR", "192.168.88.1", DeviceType::Mikrotik, "grp-core", Some("dev-wan-1"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", true, "WAN1", "", 15.0, 85.0, "CCR2004-16G-2S+", "RouterOS 7.16.1", "Router de borde principal. Comprobación externa configurada por interfaz WAN1.", FaultMode::None, "42d 11h 18m", now, iv, &mut rng),
+        seed_device("dev-sw-main", "Switch Principal Rack A", "192.168.88.2", DeviceType::Switch, "grp-core", Some("dev-mk-core"), ProtocolType::ApiMikrotik, 8728, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "8.8.8.8", false, "default", "", 12.0, 90.0, "CRS326-24G-2S+RM", "RouterOS 7.15.3", "Distribuye troncales hacia enlaces exteriores, AP Wi-Fi y estaciones.", FaultMode::None, "64d 03h 52m", now, iv, &mut rng),
+        seed_device("dev-ubnt-torre", "UBNT PtP Torre Norte", "10.10.20.11", DeviceType::Ubnt, "grp-wisp", Some("dev-mk-core"), ProtocolType::ApiUbnt, 443, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", true, "default", "", 25.0, 95.0, "LiteBeam 5AC Gen2", "airOS WA.v8.7.11", "Enlace troncal punto a punto hacia edificio anexo (señal -58 dBm).", FaultMode::None, "19d 21h 04m", now, iv, &mut rng),
+        seed_device("dev-ubnt-sur", "UBNT Enlace Almacén Sur", "10.10.20.14", DeviceType::Ubnt, "grp-wisp", Some("dev-ubnt-torre"), ProtocolType::Ssh, 22, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "8.8.8.8", true, "default", "", 28.0, 95.0, "NanoStation 5AC Loco", "airOS WA.v8.7.11", "Estación receptora con interferencia moderada en horas pico.", FaultMode::HighLatency, "7d 09h 31m", now, iv, &mut rng),
+        seed_device("dev-ap-oficina", "AP Wi-Fi Oficina Central", "192.168.88.21", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::Ssh, 22, "ubnt_ro", CredentialMode::Shared, Some("cred-ubnt"), "1.1.1.1", false, "default", "", 20.0, 90.0, "UniFi U6 Pro", "6.6.73", "Cobertura principal 2.4/5 GHz en planta baja.", FaultMode::None, "31d 14h 22m", now, iv, &mut rng),
+        seed_device("dev-ap-patio", "AP Wi-Fi Terraza / Patio", "192.168.88.22", DeviceType::ApWifi, "grp-wifi", Some("dev-sw-main"), ProtocolType::Ssh, 22, "lagping_ro", CredentialMode::Shared, Some("cred-mikrotik"), "1.1.1.1", false, "default", "", 20.0, 90.0, "MikroTik cAP ax", "RouterOS 7.16.1", "Revisión pendiente de conector PoE exterior.", FaultMode::Offline, "0m", now, iv, &mut rng),
+        seed_device("dev-pc-admin", "PC Administración", "192.168.88.105", DeviceType::Pc, "grp-hosts", Some("dev-sw-main"), ProtocolType::Icmp, 0, "", CredentialMode::None, None, "1.1.1.1", false, "default", "", 25.0, 95.0, "Windows 11 Pro", "24H2", "Equipo principal de escritorio desde donde se supervisa la red.", FaultMode::None, "3d 06h 15m", now, iv, &mut rng),
+        seed_device("dev-dom-dns", "Cloudflare DNS (Dominio)", "one.one.one.one", DeviceType::DomainTarget, "grp-hosts", Some("dev-wan-1"), ProtocolType::Icmp, 0, "", CredentialMode::None, None, "", false, "default", "", 80.0, 120.0, "Destino DNS", "Anycast", "Comprueba resolución DNS y conectividad ICMP desde este equipo.", FaultMode::None, "—", now, iv, &mut rng),
     ];
 
     let events = vec![
@@ -820,8 +1169,8 @@ pub fn create_initial_state() -> AppState {
             device_id: Some("dev-ap-patio".into()),
             device_name: "AP Wi-Fi Terraza / Patio".into(),
             severity: EventSeverity::Critical,
-            title: "Sin respuesta del equipo".into(),
-            detail: "No responde por SSH ni ICMP en 192.168.88.22 (100% pérdida de paquetes).".into(),
+            title: "Sin respuesta local".into(),
+            detail: "No responde en 192.168.88.22 (100% pérdida local).".into(),
             local_ms: None,
             internet_ms: None,
             ts: now - 48_000,
@@ -832,8 +1181,8 @@ pub fn create_initial_state() -> AppState {
             device_id: Some("dev-ubnt-sur".into()),
             device_name: "UBNT Enlace Almacén Sur".into(),
             severity: EventSeverity::Warning,
-            title: "Latencia elevada hacia internet".into(),
-            detail: "Ping remoto desde 10.10.20.14 a 8.8.8.8 superó el umbral de 95 ms.".into(),
+            title: "Latencia externa elevada".into(),
+            detail: "Ping remoto desde 10.10.20.14 hacia 8.8.8.8 superó el umbral de 95 ms.".into(),
             local_ms: Some(36.4),
             internet_ms: Some(142.8),
             ts: now - 140_000,
@@ -844,8 +1193,8 @@ pub fn create_initial_state() -> AppState {
             device_id: Some("dev-mk-core".into()),
             device_name: "MikroTik Core CCR".into(),
             severity: EventSeverity::Recovery,
-            title: "Salida WAN estabilizada".into(),
-            detail: "La latencia hacia 1.1.1.1 descendió a rango normal (31.2 ms).".into(),
+            title: "Conectividad externa estabilizada".into(),
+            detail: "La latencia externa hacia 1.1.1.1 (WAN1) descendió a rango normal (31.2 ms).".into(),
             local_ms: Some(1.2),
             internet_ms: Some(31.2),
             ts: now - 640_000,
@@ -857,7 +1206,7 @@ pub fn create_initial_state() -> AppState {
             device_name: "Sistema".into(),
             severity: EventSeverity::Info,
             title: "Monitoreo local iniciado".into(),
-            detail: "Se cargaron 9 equipos y 2 perfiles compartidos de credenciales.".into(),
+            detail: "Se cargaron 9 elementos y 2 perfiles compartidos de credenciales.".into(),
             local_ms: None,
             internet_ms: None,
             ts: now - 900_000,
@@ -898,9 +1247,10 @@ pub fn run_poll_cycle(
             continue;
         }
         let prev_status = device.status;
+        let active_remote = effective_remote_ping_enabled(device);
         let sample = generate_sample(
             device.device_type,
-            device.supports_internet_ping,
+            active_remote,
             device.fault_mode,
             now,
             rng,
@@ -913,6 +1263,8 @@ pub fn run_poll_cycle(
         device.metrics = compute_metrics_from_history(
             &device.history,
             device.device_type,
+            active_remote,
+            device.warn_internet_ms,
             &device.metrics.uptime_text,
             now,
             device.fault_mode,
@@ -925,23 +1277,32 @@ pub fn run_poll_cycle(
             let (severity, title, detail) = match next_status {
                 DeviceStatus::Offline => (
                     EventSeverity::Critical,
-                    "Sin respuesta del equipo".to_string(),
-                    format!("{} no responde (100% pérdida de paquetes).", device.host),
+                    if element_capabilities(device.device_type).is_wan_connection {
+                        "Conexión WAN sin respuesta".to_string()
+                    } else {
+                        "Sin respuesta local".to_string()
+                    },
+                    format!("{} no responde (100% pérdida local).", device.host),
                 ),
                 DeviceStatus::Degraded => (
                     EventSeverity::Warning,
                     get_diagnosis_label(device).unwrap_or_else(|| "Latencia elevada".to_string()),
-                    format!(
-                        "Local: {} · WAN: {}",
-                        format_ms(sample.local_ms),
-                        format_ms(sample.internet_ms)
-                    ),
+                    if active_remote {
+                        format!(
+                            "Local: {} · Externa: {}",
+                            format_ms(sample.local_ms),
+                            format_ms(sample.internet_ms)
+                        )
+                    } else {
+                        format!("Latencia local: {}", format_ms(sample.local_ms))
+                    },
                 ),
                 DeviceStatus::Online => (
                     EventSeverity::Recovery,
-                    "Equipo recuperado".to_string(),
+                    "Elemento recuperado".to_string(),
                     format!(
-                        "Volvió a rango normal (local {}).",
+                        "Volvió a rango normal ({} {}).",
+                        element_capabilities(device.device_type).local_label.to_lowercase(),
                         format_ms(sample.local_ms)
                     ),
                 ),
@@ -975,12 +1336,27 @@ pub fn run_poll_cycle(
 pub fn clear_metrics_for_real_mode(state: &mut AppState) {
     let now = now_ms();
     for device in &mut state.devices {
+        sanitize_device_for_capabilities(device);
+        let caps = element_capabilities(device.device_type);
+        let ext_status = if !caps.supports_remote_ping {
+            ExternalCheckStatus::Unavailable
+        } else if !device.supports_internet_ping {
+            ExternalCheckStatus::Disabled
+        } else {
+            ExternalCheckStatus::PendingSsh
+        };
         device.history.clear();
         device.metrics = DeviceMetrics {
             local_ms: None,
             internet_ms: None,
             jitter_ms: 0.0,
             packet_loss_pct: 0.0,
+            external_packet_loss_pct: None,
+            external_status: ext_status,
+            local_probe_method: String::new(),
+            last_resolved_ip: None,
+            last_dns_error: None,
+            external_last_checked_ts: None,
             cpu_pct: None,
             uptime_text: "—".to_string(),
             avg_local_ms: None,
@@ -999,8 +1375,9 @@ pub fn clear_metrics_for_real_mode(state: &mut AppState) {
     }
 }
 
-/// Aplica resultados reales (ICMP/TCP) al estado del app.
-/// Mantiene `internet_ms`, `cpu_pct` y `uptime` sin dato hasta integrar SSH real.
+/// Aplica resultados reales (DNS/ICMP/TCP) al estado del app.
+/// Mantiene `internet_ms`, `cpu_pct` y `uptime` sin dato hasta integrar SSH real,
+/// pero preserva el historial externo previo si existía.
 pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec<NetworkEvent> {
     let mut new_events = Vec::new();
 
@@ -1013,6 +1390,7 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
             continue;
         }
 
+        let caps = element_capabilities(device.device_type);
         let prev_status = device.status;
         let prev_local = device.metrics.local_ms;
         let had_real_history = !device.history.is_empty();
@@ -1022,6 +1400,7 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
             local_ms: res.local_ms,
             internet_ms: None,
             packet_loss_pct: res.packet_loss_pct,
+            external_packet_loss_pct: None,
         };
 
         device.history.push(sample.clone());
@@ -1053,7 +1432,6 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
             )
         };
 
-        // Si en este ciclo hubo >= 2 respuestas usamos su jitter real; si solo hubo 1, delta respecto a la previa
         let jitter_ms = if res.jitter_ms > 0.0 {
             res.jitter_ms
         } else if let (Some(prev), Some(curr)) = (prev_local, res.local_ms) {
@@ -1062,30 +1440,51 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
             0.0
         };
 
+        let method_tag = match res.method {
+            ProbeMethod::Icmp => if caps.is_domain_target { "DNS+ICMP" } else { "ICMP" },
+            ProbeMethod::Tcp => if caps.is_domain_target { "DNS+TCP" } else { "TCP (respaldo)" },
+            ProbeMethod::None => if res.dns_error.is_some() { "Error DNS" } else { "ICMP/TCP" },
+        };
+
+        let ext_status = if !caps.supports_remote_ping {
+            ExternalCheckStatus::Unavailable
+        } else if !device.supports_internet_ping {
+            ExternalCheckStatus::Disabled
+        } else {
+            ExternalCheckStatus::PendingSsh
+        };
+
+        let prev_ext_ms = device.metrics.internet_ms;
+        let prev_ext_loss = device.metrics.external_packet_loss_pct;
+        let prev_avg_ext = device.metrics.avg_internet_ms;
+        let prev_min_ext = device.metrics.min_internet_ms;
+        let prev_max_ext = device.metrics.max_internet_ms;
+        let prev_ext_ts = device.metrics.external_last_checked_ts;
+
         device.metrics = DeviceMetrics {
             local_ms: res.local_ms,
-            internet_ms: None,
+            internet_ms: if effective_remote_ping_enabled(device) { prev_ext_ms } else { None },
             jitter_ms,
             packet_loss_pct: res.packet_loss_pct,
+            external_packet_loss_pct: if effective_remote_ping_enabled(device) { prev_ext_loss } else { None },
+            external_status: ext_status,
+            local_probe_method: method_tag.to_string(),
+            last_resolved_ip: res.resolved_ip.clone(),
+            last_dns_error: res.dns_error.clone(),
+            external_last_checked_ts: if effective_remote_ping_enabled(device) { prev_ext_ts } else { None },
             cpu_pct: None,
             uptime_text: "—".to_string(),
             avg_local_ms: avg_l,
             min_local_ms: min_l,
             max_local_ms: max_l,
-            avg_internet_ms: None,
-            min_internet_ms: None,
-            max_internet_ms: None,
+            avg_internet_ms: if effective_remote_ping_enabled(device) { prev_avg_ext } else { None },
+            min_internet_ms: if effective_remote_ping_enabled(device) { prev_min_ext } else { None },
+            max_internet_ms: if effective_remote_ping_enabled(device) { prev_max_ext } else { None },
             last_checked_ts: res.ts,
         };
 
         let next_status = evaluate_status(device, &sample);
         device.status = next_status;
-
-        let method_tag = match res.method {
-            ProbeMethod::Icmp => "ICMP",
-            ProbeMethod::Tcp => "TCP (respaldo)",
-            ProbeMethod::None => "ICMP/TCP",
-        };
 
         if (had_real_history && next_status != prev_status)
             || (!had_real_history && next_status != DeviceStatus::Online)
@@ -1093,15 +1492,26 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
             let (severity, title, detail) = match next_status {
                 DeviceStatus::Offline => (
                     EventSeverity::Critical,
-                    "Sin respuesta del equipo".to_string(),
-                    format!("{} no responde por {} (100% pérdida).", device.host, method_tag),
+                    if res.dns_error.is_some() {
+                        "Fallo de resolución DNS".to_string()
+                    } else if caps.is_wan_connection {
+                        "Conexión WAN sin respuesta".to_string()
+                    } else {
+                        "Sin respuesta local".to_string()
+                    },
+                    if let Some(err) = &res.dns_error {
+                        err.clone()
+                    } else {
+                        format!("{} no responde por {} (100% pérdida local).", device.host, method_tag)
+                    },
                 ),
                 DeviceStatus::Degraded => (
                     EventSeverity::Warning,
                     get_diagnosis_label_for_mode(device, false)
                         .unwrap_or_else(|| "Latencia o pérdida elevada".to_string()),
                     format!(
-                        "Local ({}): {} · Pérd. {:.0}% · WAN: sin SSH",
+                        "{} ({}): {} · Pérdida local {:.0}%",
+                        caps.local_label,
                         method_tag,
                         format_ms(sample.local_ms),
                         sample.packet_loss_pct
@@ -1109,10 +1519,11 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
                 ),
                 DeviceStatus::Online => (
                     EventSeverity::Recovery,
-                    "Equipo recuperado".to_string(),
+                    "Elemento recuperado".to_string(),
                     format!(
-                        "Volvió a rango normal por {} (local {}).",
+                        "Volvió a rango normal por {} ({} {}).",
                         method_tag,
+                        caps.local_label.to_lowercase(),
                         format_ms(sample.local_ms)
                     ),
                 ),
@@ -1165,7 +1576,7 @@ pub fn compute_dashboard_summary(state: &AppState) -> DashboardSummary {
                 local_sum += l;
                 local_cnt += 1;
             }
-            if d.supports_internet_ping {
+            if effective_remote_ping_enabled(d) {
                 if let Some(w) = d.metrics.internet_ms {
                     wan_sum += w;
                     wan_cnt += 1;
@@ -1215,18 +1626,8 @@ pub fn filter_devices<'a>(
                     return false;
                 }
             }
-            if filter.device_type != "all" {
-                let dt = match d.device_type {
-                    DeviceType::Wan => "wan",
-                    DeviceType::Mikrotik => "mikrotik",
-                    DeviceType::Ubnt => "ubnt",
-                    DeviceType::Switch => "switch",
-                    DeviceType::ApWifi => "ap_wifi",
-                    DeviceType::Pc => "pc",
-                };
-                if dt != filter.device_type {
-                    return false;
-                }
+            if filter.device_type != "all" && device_type_key(d.device_type) != filter.device_type {
+                return false;
             }
             if !q.is_empty() {
                 let gname = group_names
@@ -1234,10 +1635,11 @@ pub fn filter_devices<'a>(
                     .map(|s| s.as_str())
                     .unwrap_or("");
                 let hay = format!(
-                    "{} {} {} {} {}",
+                    "{} {} {} {} {} {}",
                     d.name.to_lowercase(),
                     d.host.to_lowercase(),
                     d.model.to_lowercase(),
+                    d.wan_interface_label.to_lowercase(),
                     device_type_label(d.device_type).to_lowercase(),
                     gname
                 );
@@ -1257,31 +1659,42 @@ pub fn add_device(
     rng: &mut Rng,
 ) -> Result<String, String> {
     if input.name.trim().is_empty() {
-        return Err("El nombre del equipo es obligatorio.".to_string());
+        return Err("El nombre del elemento es obligatorio.".to_string());
     }
     if input.host.trim().is_empty() {
-        return Err("La dirección IP o host es obligatoria.".to_string());
+        return Err("La dirección IP o dominio es obligatoria.".to_string());
     }
+    let caps = element_capabilities(input.device_type);
     let now = now_ms();
     let id = format!("dev-{}", now);
-    let dev = seed_device(
+    let proto = if caps.allowed_protocols.contains(&input.protocol) {
+        input.protocol
+    } else {
+        caps.default_protocol
+    };
+    let port = if proto == ProtocolType::Icmp {
+        0
+    } else if input.port == 0 {
+        default_port(proto)
+    } else {
+        input.port
+    };
+    let mut dev = seed_device(
         &id,
         input.name.trim(),
         input.host.trim(),
         input.device_type,
         &input.group_id,
         input.parent_id.as_deref(),
-        input.protocol,
-        if input.port == 0 {
-            default_port(input.protocol)
-        } else {
-            input.port
-        },
+        proto,
+        port,
         input.username.trim(),
         input.credential_mode,
         input.credential_profile_id.as_deref(),
         input.internet_target.trim(),
         input.supports_internet_ping,
+        input.outbound_interface.trim(),
+        input.wan_interface_label.trim(),
         input.warn_local_ms.max(5.0),
         input.warn_internet_ms.max(10.0),
         input.model.trim(),
@@ -1293,7 +1706,34 @@ pub fn add_device(
         state.settings.poll_interval_sec,
         rng,
     );
-    if input.credential_mode == CredentialMode::Custom {
+    if !state.settings.simulation_mode {
+        dev.history.clear();
+        dev.metrics.local_ms = None;
+        dev.metrics.internet_ms = None;
+        dev.metrics.packet_loss_pct = 0.0;
+        dev.metrics.external_packet_loss_pct = None;
+        dev.metrics.avg_local_ms = None;
+        dev.metrics.min_local_ms = None;
+        dev.metrics.max_local_ms = None;
+        dev.metrics.avg_internet_ms = None;
+        dev.metrics.min_internet_ms = None;
+        dev.metrics.max_internet_ms = None;
+        dev.metrics.cpu_pct = None;
+        dev.metrics.uptime_text = "—".to_string();
+        dev.metrics.local_probe_method.clear();
+        dev.metrics.last_resolved_ip = None;
+        dev.metrics.last_dns_error = None;
+        dev.metrics.external_last_checked_ts = None;
+        dev.metrics.external_status = if !caps.supports_remote_ping {
+            ExternalCheckStatus::Unavailable
+        } else if !dev.supports_internet_ping {
+            ExternalCheckStatus::Disabled
+        } else {
+            ExternalCheckStatus::PendingSsh
+        };
+        dev.status = DeviceStatus::Online;
+    }
+    if caps.supports_credentials && input.credential_mode == CredentialMode::Custom {
         secrets.set_device_secret(&id, input.session_password.as_deref());
     }
     state.devices.push(dev);
@@ -1307,16 +1747,23 @@ pub fn update_device(
     input: DeviceFormInput,
 ) -> Result<(), String> {
     if input.name.trim().is_empty() {
-        return Err("El nombre del equipo es obligatorio.".to_string());
+        return Err("El nombre del elemento es obligatorio.".to_string());
     }
     if input.host.trim().is_empty() {
-        return Err("La dirección IP o host es obligatoria.".to_string());
+        return Err("La dirección IP o dominio es obligatoria.".to_string());
     }
+    let sim_mode = state.settings.simulation_mode;
     let dev = state
         .devices
         .iter_mut()
         .find(|d| d.id == device_id)
-        .ok_or_else(|| "Equipo no encontrado.".to_string())?;
+        .ok_or_else(|| "Elemento no encontrado.".to_string())?;
+
+    let prev_host = dev.host.clone();
+    let prev_type = dev.device_type;
+    let prev_target = dev.internet_target.clone();
+    let prev_iface = dev.outbound_interface.clone();
+    let prev_remote_active = effective_remote_ping_enabled(dev);
 
     dev.name = input.name.trim().to_string();
     dev.host = input.host.trim().to_string();
@@ -1336,14 +1783,72 @@ pub fn update_device(
     } else {
         None
     };
-    dev.internet_target = input.internet_target.trim().to_string();
+    // Preservar los valores guardados de ping remoto incluso cuando la casilla está desmarcada
+    let new_target = input.internet_target.trim();
+    if !new_target.is_empty() {
+        dev.internet_target = new_target.to_string();
+    }
+    let new_iface = input.outbound_interface.trim();
+    if !new_iface.is_empty() {
+        dev.outbound_interface = new_iface.to_string();
+    }
+    dev.wan_interface_label = input.wan_interface_label.trim().to_string();
     dev.supports_internet_ping = input.supports_internet_ping;
     dev.warn_local_ms = input.warn_local_ms.max(5.0);
     dev.warn_internet_ms = input.warn_internet_ms.max(10.0);
     dev.model = input.model.trim().to_string();
     dev.notes = input.notes.trim().to_string();
 
-    if input.credential_mode == CredentialMode::Custom {
+    sanitize_device_for_capabilities(dev);
+    let caps = element_capabilities(dev.device_type);
+    let now_remote_active = effective_remote_ping_enabled(dev);
+
+    // Si cambió el host o tipo, limpiar métricas previas para no mezclar resultados obsoletos
+    if prev_host != dev.host || prev_type != dev.device_type {
+        dev.history.clear();
+        dev.metrics.local_ms = None;
+        dev.metrics.avg_local_ms = None;
+        dev.metrics.min_local_ms = None;
+        dev.metrics.max_local_ms = None;
+        dev.metrics.packet_loss_pct = 0.0;
+        dev.metrics.jitter_ms = 0.0;
+        dev.metrics.local_probe_method.clear();
+        dev.metrics.last_resolved_ip = None;
+        dev.metrics.last_dns_error = None;
+    }
+
+    // Si se deshabilitó el ping remoto o el tipo no lo soporta, detener comprobación y limpiar métricas activas
+    if !now_remote_active {
+        dev.metrics.internet_ms = None;
+        dev.metrics.external_packet_loss_pct = None;
+        dev.metrics.avg_internet_ms = None;
+        dev.metrics.min_internet_ms = None;
+        dev.metrics.max_internet_ms = None;
+        dev.metrics.external_last_checked_ts = None;
+        dev.metrics.external_status = if caps.supports_remote_ping {
+            ExternalCheckStatus::Disabled
+        } else {
+            ExternalCheckStatus::Unavailable
+        };
+    } else if !prev_remote_active
+        || prev_target != dev.internet_target
+        || prev_iface != dev.outbound_interface
+    {
+        dev.metrics.internet_ms = None;
+        dev.metrics.external_packet_loss_pct = None;
+        dev.metrics.external_last_checked_ts = None;
+        dev.metrics.external_status = if sim_mode {
+            ExternalCheckStatus::InsufficientData
+        } else {
+            ExternalCheckStatus::PendingSsh
+        };
+    }
+
+    if let Some(last) = dev.history.last().cloned() {
+        dev.status = evaluate_status(dev, &last);
+    }
+
+    if caps.supports_credentials && dev.credential_mode == CredentialMode::Custom {
         secrets.set_device_secret(device_id, input.session_password.as_deref());
     } else {
         secrets.remove_device_secret(device_id);
@@ -1673,9 +2178,19 @@ pub fn build_dashed_line_path_commands(
     cmds.trim().to_string()
 }
 
-/// Genera rectángulos verticales para barras de pérdida de paquetes en el gráfico.
+/// Genera rectángulos verticales para barras de pérdida de paquetes (local o externa).
 pub fn build_loss_bars_path(
     samples: &[LatencySample],
+    width: f32,
+    height: f32,
+    bar_max_h: f32,
+) -> String {
+    build_loss_bars_path_for(samples, false, width, height, bar_max_h)
+}
+
+pub fn build_loss_bars_path_for(
+    samples: &[LatencySample],
+    use_external: bool,
     width: f32,
     height: f32,
     bar_max_h: f32,
@@ -1687,11 +2202,16 @@ pub fn build_loss_bars_path(
     let bar_w = (width / n * 0.52).clamp(1.6, 5.0);
     let mut cmds = String::new();
     for (i, s) in samples.iter().enumerate() {
-        if s.packet_loss_pct > 0.0 {
+        let loss = if use_external {
+            s.external_packet_loss_pct.unwrap_or(0.0)
+        } else {
+            s.packet_loss_pct
+        };
+        if loss > 0.0 {
             let x_center = (i as f32 / (n - 1.0)) * width;
             let x0 = (x_center - bar_w * 0.5).max(0.0);
             let x1 = (x_center + bar_w * 0.5).min(width);
-            let frac = (s.packet_loss_pct as f32 / 100.0).clamp(0.18, 1.0);
+            let frac = (loss as f32 / 100.0).clamp(0.18, 1.0);
             let bh = (frac * bar_max_h).max(2.5);
             let y0 = (height - bh).max(0.0);
             cmds.push_str(&format!(
@@ -1727,6 +2247,39 @@ pub fn build_dashed_bezier_commands(x1: f32, y1: f32, x2: f32, y2: f32) -> Strin
     cmds.trim().to_string()
 }
 
+pub fn build_series_chart_meta(
+    samples: &[LatencySample],
+    use_external: bool,
+    warn_ms: f64,
+) -> (f64, String, String, String, String, String, String) {
+    let mut max = warn_ms.max(20.0);
+    for s in samples {
+        let v = if use_external { s.internet_ms } else { s.local_ms };
+        if let Some(ms) = v {
+            if ms > max {
+                max = ms;
+            }
+        }
+    }
+    let ceil = (max * 1.15).ceil().max(20.0);
+    let mid_label = format!("{:.0} ms", (ceil * 0.5).round());
+    let max_label = format!("{:.0} ms", ceil);
+    let first_t = samples.first().map(|s| format_clock_time(s.ts)).unwrap_or_default();
+    let mid_t = if samples.len() >= 2 {
+        format_clock_time(samples[samples.len() / 2].ts)
+    } else {
+        String::new()
+    };
+    let last_t = samples.last().map(|s| format_clock_time(s.ts)).unwrap_or_default();
+    let valid_count = samples
+        .iter()
+        .filter(|s| if use_external { s.internet_ms.is_some() } else { s.local_ms.is_some() })
+        .count();
+    let count_text = format!("{} muestras", valid_count);
+    (ceil, mid_label, max_label, first_t, mid_t, last_t, count_text)
+}
+
+#[allow(dead_code)]
 pub fn build_detailed_chart_meta(
     samples: &[LatencySample],
     show_wan: bool,
@@ -1762,6 +2315,20 @@ pub fn build_detailed_chart_meta(
     (ceil, mid_label, max_label, first_t, mid_t, last_t, count_text)
 }
 
+pub fn series_max_ms(samples: &[LatencySample], use_external: bool) -> f64 {
+    let mut max = if use_external { 40.0_f64 } else { 20.0_f64 };
+    for s in samples {
+        let v = if use_external { s.internet_ms } else { s.local_ms };
+        if let Some(ms) = v {
+            if ms > max {
+                max = ms;
+            }
+        }
+    }
+    (max * 1.15).ceil()
+}
+
+#[allow(dead_code)]
 pub fn history_max_ms(samples: &[LatencySample]) -> f64 {
     let mut max = 30.0_f64;
     for s in samples {
@@ -1890,25 +2457,44 @@ pub fn compute_topology_layout(devices: &[NetworkDevice]) -> TopologyLayout {
 // -----------------------------------------------------------------------------
 
 pub fn get_quick_commands(device: &NetworkDevice) -> Vec<String> {
+    let target = if device.internet_target.trim().is_empty() {
+        "1.1.1.1"
+    } else {
+        device.internet_target.as_str()
+    };
     match device.device_type {
-        DeviceType::Mikrotik | DeviceType::Switch => vec![
-            format!("/ping {} count=4", device.internet_target),
+        DeviceType::Mikrotik => {
+            let iface_part = if device.outbound_interface != "default" && !device.outbound_interface.trim().is_empty() {
+                format!(" interface={}", device.outbound_interface.trim())
+            } else {
+                String::new()
+            };
+            vec![
+                format!("/ping {} count=4{}", target, iface_part),
+                "/system resource print".to_string(),
+                "/interface print".to_string(),
+                "help".to_string(),
+            ]
+        }
+        DeviceType::Switch => vec![
+            format!("/ping {} count=4", target),
             "/system resource print".to_string(),
             "/interface print".to_string(),
             "help".to_string(),
         ],
         DeviceType::Ubnt | DeviceType::ApWifi => vec![
-            format!("ping -c 4 {}", device.internet_target),
+            format!("ping -c 4 {}", target),
             "mca-status".to_string(),
             "uptime".to_string(),
             "help".to_string(),
         ],
-        DeviceType::Wan | DeviceType::Pc => vec![
-            format!("ping -c 4 {}", device.internet_target),
-            format!("traceroute {}", device.internet_target),
+        DeviceType::Pc => vec![
+            format!("ping -c 4 {}", target),
+            format!("traceroute {}", target),
             "uptime".to_string(),
             "help".to_string(),
         ],
+        _ => vec!["help".to_string()],
     }
 }
 
@@ -1946,27 +2532,37 @@ pub fn execute_terminal_command(device: &NetworkDevice, raw_cmd: &str) -> Vec<Te
         } else {
             device.internet_target.as_str()
         };
+        let iface_note = if device.device_type == DeviceType::Mikrotik
+            && !device.outbound_interface.trim().is_empty()
+            && device.outbound_interface != "default"
+        {
+            format!(" via {}", device.outbound_interface.trim())
+        } else {
+            String::new()
+        };
         if device.fault_mode == FaultMode::Offline {
             lines.push(TerminalLine {
                 id: format!("term-{}-e", ts),
                 kind: TerminalLineKind::Error,
-                text: format!("Sin respuesta desde {} ({}): tiempo agotado (100% pérdida).", device.host, target),
+                text: format!("Sin respuesta desde {}{} ({}): tiempo agotado (100% pérdida).", device.host, iface_note, target),
                 ts,
             });
         } else {
             let ms = device.metrics.internet_ms.or(device.metrics.local_ms).unwrap_or(31.4);
+            let loss = device.metrics.external_packet_loss_pct.unwrap_or(device.metrics.packet_loss_pct);
             lines.push(TerminalLine {
                 id: format!("term-{}-p", ts),
                 kind: TerminalLineKind::Success,
                 text: format!(
-                    "PING {} desde {}\nseq=0 size=56 ttl=57 time={:.1} ms\nseq=1 size=56 ttl=57 time={:.1} ms\nseq=2 size=56 ttl=57 time={:.1} ms\nseq=3 size=56 ttl=57 time={:.1} ms\n4 enviados, {} pérdida.",
+                    "PING {} desde {}{}\nseq=0 size=56 ttl=57 time={:.1} ms\nseq=1 size=56 ttl=57 time={:.1} ms\nseq=2 size=56 ttl=57 time={:.1} ms\nseq=3 size=56 ttl=57 time={:.1} ms\n4 enviados, {:.0}% pérdida.",
                     target,
                     device.host,
+                    iface_note,
                     ms,
                     ms + 0.4,
                     (ms - 0.3).max(0.5),
                     ms + 0.9,
-                    format!("{:.0}%", device.metrics.packet_loss_pct)
+                    loss
                 ),
                 ts,
             });
@@ -2104,9 +2700,13 @@ pub fn parse_import_json(raw: &str) -> Result<AppState, String> {
     if parsed.groups.is_empty() {
         return Err("El archivo debe incluir al menos un grupo.".to_string());
     }
+    let mut devices = parsed.devices;
+    for d in &mut devices {
+        sanitize_device_for_capabilities(d);
+    }
     Ok(AppState {
         schema_version: SCHEMA_VERSION,
-        devices: parsed.devices,
+        devices,
         groups: parsed.groups,
         credential_profiles: parsed.credential_profiles,
         events: parsed.events,
@@ -2205,7 +2805,7 @@ mod tests {
         assert!(!evs.is_empty());
         assert_eq!(evs[0].severity, EventSeverity::Critical);
         let mk = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
-        assert_eq!(get_diagnosis_label(mk).as_deref(), Some("Fallo LAN / enlace"));
+        assert_eq!(get_diagnosis_label(mk).as_deref(), Some("Sin respuesta local"));
 
         let rec = set_device_fault_mode(&mut st, "dev-mk-core", FaultMode::None, &mut rng);
         assert!(!rec.is_empty());
@@ -2227,6 +2827,8 @@ mod tests {
         let out = execute_terminal_command(mk, "/system resource print");
         assert_eq!(out.len(), 1);
         assert!(out[0].text.contains("uptime:"));
+        let ping_cmd = get_quick_commands(mk);
+        assert!(ping_cmd[0].contains("interface=WAN1"));
     }
 
     #[test]
@@ -2247,11 +2849,12 @@ mod tests {
     fn sparkline_path_commands_valid() {
         let st = create_initial_state();
         let mk = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
-        let cmds = build_line_path_commands(&mk.history, false, 180.0, 44.0, history_max_ms(&mk.history));
+        let cmds = build_line_path_commands(&mk.history, false, 180.0, 44.0, series_max_ms(&mk.history, false));
         assert!(cmds.starts_with('M'));
         assert!(cmds.contains('L'));
-        let dashed = build_dashed_line_path_commands(&mk.history, true, 180.0, 44.0, history_max_ms(&mk.history), 4.0, 3.0);
-        assert!(dashed.starts_with('M'));
+        let ext = build_line_path_commands(&mk.history, true, 180.0, 44.0, series_max_ms(&mk.history, true));
+        assert!(ext.starts_with('M'));
+        assert!(ext.contains('L'));
     }
 
     #[test]
@@ -2336,6 +2939,8 @@ mod tests {
                 jitter_ms: 0.6,
                 packet_loss_pct: 0.0,
                 method: ProbeMethod::Icmp,
+                resolved_ip: Some("192.168.88.1".into()),
+                dns_error: None,
                 ts: now,
             },
             ProbeResult {
@@ -2344,6 +2949,8 @@ mod tests {
                 jitter_ms: 0.0,
                 packet_loss_pct: 100.0,
                 method: ProbeMethod::None,
+                resolved_ip: Some("192.168.88.22".into()),
+                dns_error: None,
                 ts: now,
             },
         ];
@@ -2355,11 +2962,252 @@ mod tests {
         assert_eq!(mk.status, DeviceStatus::Online);
         assert_eq!(mk.metrics.local_ms, Some(2.4));
         assert_eq!(mk.metrics.internet_ms, None);
+        assert_eq!(mk.metrics.external_status, ExternalCheckStatus::PendingSsh);
         assert_eq!(mk.metrics.cpu_pct, None);
         assert_eq!(get_diagnosis_label_for_mode(mk, false), None);
 
         let patio = st.devices.iter().find(|d| d.id == "dev-ap-patio").unwrap();
         assert_eq!(patio.status, DeviceStatus::Offline);
         assert_eq!(patio.metrics.packet_loss_pct, 100.0);
+        assert_eq!(patio.metrics.external_status, ExternalCheckStatus::Unavailable);
+    }
+
+    // -------------------------------------------------------------------------
+    // Los 10 escenarios de aceptación requeridos por tipo y dirección
+    // -------------------------------------------------------------------------
+
+    #[test]
+    fn scenario_01_mikrotik_local_and_remote_enabled() {
+        let caps = element_capabilities(DeviceType::Mikrotik);
+        assert!(caps.supports_remote_ping);
+        assert!(caps.supports_outbound_interface);
+        assert!(caps.supports_ssh_terminal);
+        let st = create_initial_state();
+        let mk = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert!(effective_remote_ping_enabled(mk));
+        assert!(mk.metrics.local_ms.is_some());
+        assert!(mk.metrics.internet_ms.is_some());
+        assert!(mk.metrics.external_packet_loss_pct.is_some());
+        assert_eq!(mk.outbound_interface, "WAN1");
+    }
+
+    #[test]
+    fn scenario_02_mikrotik_local_only_preserves_saved_remote_config() {
+        let mut st = create_initial_state();
+        let mut secrets = SessionSecrets::default();
+        let input = DeviceFormInput {
+            name: "MikroTik Core CCR".into(),
+            host: "192.168.88.1".into(),
+            device_type: DeviceType::Mikrotik,
+            group_id: "grp-core".into(),
+            parent_id: Some("dev-wan-1".into()),
+            protocol: ProtocolType::Ssh,
+            port: 22,
+            username: "lagping_ro".into(),
+            credential_mode: CredentialMode::Shared,
+            credential_profile_id: Some("cred-mikrotik".into()),
+            session_password: None,
+            internet_target: "8.8.8.8".into(),
+            supports_internet_ping: false,
+            outbound_interface: "WAN2".into(),
+            wan_interface_label: String::new(),
+            warn_local_ms: 15.0,
+            warn_internet_ms: 85.0,
+            model: "CCR2004".into(),
+            notes: String::new(),
+        };
+        update_device(&mut st, &mut secrets, "dev-mk-core", input).unwrap();
+        let mk = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert!(!effective_remote_ping_enabled(mk));
+        assert_eq!(mk.metrics.external_status, ExternalCheckStatus::Disabled);
+        assert_eq!(mk.metrics.internet_ms, None);
+        // Valores guardados conservados intactos
+        assert_eq!(mk.internet_target, "8.8.8.8");
+        assert_eq!(mk.outbound_interface, "WAN2");
+    }
+
+    #[test]
+    fn scenario_03_ubiquiti_local_and_remote_enabled() {
+        let caps = element_capabilities(DeviceType::Ubnt);
+        assert!(caps.supports_remote_ping);
+        assert!(!caps.supports_outbound_interface);
+        let st = create_initial_state();
+        let ub = st.devices.iter().find(|d| d.id == "dev-ubnt-torre").unwrap();
+        assert!(effective_remote_ping_enabled(ub));
+        assert!(ub.metrics.local_ms.is_some());
+        assert!(ub.metrics.internet_ms.is_some());
+    }
+
+    #[test]
+    fn scenario_04_switch_local_only_disallows_remote_ping() {
+        let caps = element_capabilities(DeviceType::Switch);
+        assert!(!caps.supports_remote_ping);
+        let st = create_initial_state();
+        let sw = st.devices.iter().find(|d| d.id == "dev-sw-main").unwrap();
+        assert!(!effective_remote_ping_enabled(sw));
+        assert_eq!(sw.metrics.external_status, ExternalCheckStatus::Unavailable);
+        assert_eq!(sw.metrics.internet_ms, None);
+    }
+
+    #[test]
+    fn scenario_05_pc_local_only_icmp() {
+        let caps = element_capabilities(DeviceType::Pc);
+        assert!(!caps.supports_remote_ping);
+        assert!(caps.allowed_protocols.contains(&ProtocolType::Icmp));
+        let st = create_initial_state();
+        let pc = st.devices.iter().find(|d| d.id == "dev-pc-admin").unwrap();
+        assert_eq!(pc.protocol, ProtocolType::Icmp);
+        assert_eq!(pc.port, 0);
+        assert!(!effective_remote_ping_enabled(pc));
+    }
+
+    #[test]
+    fn scenario_06_ip_target_no_ssh_no_remote_ping() {
+        let mut st = create_initial_state();
+        let mut secrets = SessionSecrets::default();
+        let mut rng = Rng::new(7);
+        let id = add_device(
+            &mut st,
+            &mut secrets,
+            DeviceFormInput {
+                name: "DNS Google".into(),
+                host: "8.8.8.8".into(),
+                device_type: DeviceType::IpTarget,
+                group_id: "grp-hosts".into(),
+                parent_id: None,
+                protocol: ProtocolType::Ssh, // debe normalizarse a ICMP
+                port: 22,
+                username: "admin".into(),
+                credential_mode: CredentialMode::Custom,
+                credential_profile_id: None,
+                session_password: Some("no_usar".into()),
+                internet_target: "1.1.1.1".into(),
+                supports_internet_ping: true, // debe ser ignorado por capacidades
+                outbound_interface: "WAN1".into(),
+                wan_interface_label: String::new(),
+                warn_local_ms: 80.0,
+                warn_internet_ms: 100.0,
+                model: String::new(),
+                notes: String::new(),
+            },
+            &mut rng,
+        )
+        .unwrap();
+        let d = st.devices.iter().find(|x| x.id == id).unwrap();
+        assert_eq!(d.protocol, ProtocolType::Icmp);
+        assert_eq!(d.port, 0);
+        assert_eq!(d.credential_mode, CredentialMode::None);
+        assert!(!effective_remote_ping_enabled(d));
+        assert!(!secrets.has_device_secret(&id));
+    }
+
+    #[test]
+    fn scenario_07_domain_target_handles_dns_error_and_resolution() {
+        let mut st = create_initial_state();
+        st.settings.simulation_mode = false;
+        clear_metrics_for_real_mode(&mut st);
+        let now = now_ms();
+        let evs = apply_probe_results(
+            &mut st,
+            &[ProbeResult {
+                device_id: "dev-dom-dns".into(),
+                local_ms: None,
+                jitter_ms: 0.0,
+                packet_loss_pct: 100.0,
+                method: ProbeMethod::None,
+                resolved_ip: None,
+                dns_error: Some("No se pudo resolver one.one.one.one".into()),
+                ts: now,
+            }],
+        );
+        assert_eq!(evs[0].title, "Fallo de resolución DNS");
+        let dom = st.devices.iter().find(|d| d.id == "dev-dom-dns").unwrap();
+        let (_, lbl) = visual_status(dom, false);
+        assert_eq!(lbl, "Sin respuesta (DNS)");
+
+        apply_probe_results(
+            &mut st,
+            &[ProbeResult {
+                device_id: "dev-dom-dns".into(),
+                local_ms: Some(19.5),
+                jitter_ms: 1.2,
+                packet_loss_pct: 0.0,
+                method: ProbeMethod::Icmp,
+                resolved_ip: Some("1.1.1.1".into()),
+                dns_error: None,
+                ts: now + 5000,
+            }],
+        );
+        let dom2 = st.devices.iter().find(|d| d.id == "dev-dom-dns").unwrap();
+        assert_eq!(dom2.status, DeviceStatus::Online);
+        assert_eq!(dom2.metrics.last_resolved_ip.as_deref(), Some("1.1.1.1"));
+        assert_eq!(dom2.metrics.local_probe_method, "DNS+ICMP");
+    }
+
+    #[test]
+    fn scenario_08_wan_connection_direct_probe_with_interface_label() {
+        let caps = element_capabilities(DeviceType::Wan);
+        assert!(caps.is_wan_connection);
+        assert!(!caps.supports_ssh_terminal);
+        assert!(!caps.supports_remote_ping);
+        assert_eq!(caps.local_label, "Latencia");
+        let st = create_initial_state();
+        let wan = st.devices.iter().find(|d| d.id == "dev-wan-1").unwrap();
+        assert_eq!(wan.wan_interface_label, "WAN1 · Fibra");
+        assert!(!effective_remote_ping_enabled(wan));
+        assert!(wan.metrics.local_ms.is_some());
+    }
+
+    #[test]
+    fn scenario_09_device_offline_locally_preserves_historical_remote_results() {
+        let mut st = create_initial_state();
+        let prev_ext = st
+            .devices
+            .iter()
+            .find(|d| d.id == "dev-mk-core")
+            .unwrap()
+            .metrics
+            .internet_ms;
+        assert!(prev_ext.is_some());
+        apply_probe_results(
+            &mut st,
+            &[ProbeResult {
+                device_id: "dev-mk-core".into(),
+                local_ms: None,
+                jitter_ms: 0.0,
+                packet_loss_pct: 100.0,
+                method: ProbeMethod::None,
+                resolved_ip: Some("192.168.88.1".into()),
+                dns_error: None,
+                ts: now_ms(),
+            }],
+        );
+        let mk = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert_eq!(mk.status, DeviceStatus::Offline);
+        // La última métrica externa histórica permanece diferenciada sin falsificar un nuevo dato
+        assert_eq!(mk.metrics.internet_ms, prev_ext);
+    }
+
+    #[test]
+    fn scenario_10_device_online_locally_external_failed_not_marked_offline() {
+        let mut st = create_initial_state();
+        let mk = st.devices.iter_mut().find(|d| d.id == "dev-mk-core").unwrap();
+        mk.metrics.local_ms = Some(1.4);
+        mk.metrics.packet_loss_pct = 0.0;
+        mk.metrics.internet_ms = None;
+        mk.metrics.external_packet_loss_pct = Some(100.0);
+        mk.metrics.external_status = ExternalCheckStatus::Failed;
+        let sample = LatencySample {
+            ts: now_ms(),
+            local_ms: Some(1.4),
+            internet_ms: None,
+            packet_loss_pct: 0.0,
+            external_packet_loss_pct: Some(100.0),
+        };
+        mk.status = evaluate_status(mk, &sample);
+        assert_eq!(mk.status, DeviceStatus::Degraded);
+        let (k, lbl) = visual_status(mk, true);
+        assert_eq!(k, "external_failed");
+        assert_eq!(lbl, "Conectividad externa fallida");
     }
 }

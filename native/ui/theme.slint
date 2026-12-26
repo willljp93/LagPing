@@ -93,19 +93,24 @@ export global Theme {
     out property <length> fs-xl: 19px * text-scale;
 
     public pure function status-color(status: string) -> color {
-        if (status == "online" || status == "recovery") { return ok; }
-        if (status == "degraded" || status == "warning") { return warn; }
-        if (status == "offline" || status == "critical") { return err; }
+        if (status == "online" || status == "recovery" || status == "ok") { return ok; }
+        if (status == "degraded" || status == "warning" || status == "high_latency") { return warn; }
+        if (status == "external_failed") { return warn; }
+        if (status == "offline" || status == "critical" || status == "dns_error" || status == "failed") { return err; }
+        if (status == "unavailable" || status == "pending_ssh" || status == "insufficient_data" || status == "disabled") { return text-subtle; }
         if (status == "info") { return info; }
         return text-subtle;
     }
 
     public pure function device-icon(type-key: string) -> image {
         if (type-key == "wan") { return @image-url("../assets/icons/globe.svg"); }
+        if (type-key == "domain_target") { return @image-url("../assets/icons/globe.svg"); }
+        if (type-key == "ip_target") { return @image-url("../assets/icons/network.svg"); }
         if (type-key == "mikrotik") { return @image-url("../assets/icons/router.svg"); }
         if (type-key == "ubnt") { return @image-url("../assets/icons/radio.svg"); }
         if (type-key == "switch") { return @image-url("../assets/icons/switch.svg"); }
         if (type-key == "ap_wifi") { return @image-url("../assets/icons/wifi.svg"); }
+        if (type-key == "wifi_client") { return @image-url("../assets/icons/wifi.svg"); }
         return @image-url("../assets/icons/monitor.svg");
     }
 
@@ -134,7 +139,7 @@ export component FluentButton inherits Rectangle {
     callback clicked();
 
     height: root.btn-height;
-    min-width: root.icon-only ? root.btn-height : (inner.preferred-width + root.pad-x * 2);
+    min-width: root.icon-only ? root.btn-height : inner.preferred-width;
     border-radius: 6px;
     border-width: 1px;
     border-color: root.disabled ? Theme.border

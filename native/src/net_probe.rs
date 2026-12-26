@@ -153,22 +153,31 @@ fn probe_icmp_ipv4_once(_ipv4: Ipv4Addr) -> Option<f64> {
     None
 }
 
-/// Ejecuta un ciclo real de 3 sondas para un equipo:
-/// 1) Intenta ICMP nativo de Windows (si es IPv4).
-/// 2) Si ICMP devuelve 100% pérdida (o no está disponible), prueba respaldo TCP.
-/// La latencia WAN queda en `None` en el backend hasta integrar SSH real.
+/// Ejecuta un ciclo real de 3 sondas para un equipo o destino:
+/// 1) Resuelve DNS (y distingue errores DNS para destinos por dominio).
+/// 2) Intenta ICMP nativo de Windows (si es IPv4).
+/// 3) Si ICMP devuelve 100% pérdida (o no está disponible), prueba respaldo TCP.
+/// La latencia externa queda en `None` en el backend hasta integrar SSH real.
 pub fn probe_device(target: &ProbeTarget) -> ProbeResult {
     let ts = now_ms();
     let Some(ip) = resolve_ip(&target.host) else {
+        let dns_err = if target.is_domain_target || target.host.trim().parse::<IpAddr>().is_err() {
+            Some(format!("No se pudo resolver {}", target.host.trim()))
+        } else {
+            Some("Dirección inválida".to_string())
+        };
         return ProbeResult {
             device_id: target.device_id.clone(),
             local_ms: None,
             jitter_ms: 0.0,
             packet_loss_pct: 100.0,
             method: ProbeMethod::None,
+            resolved_ip: None,
+            dns_error: dns_err,
             ts,
         };
     };
+    let resolved_ip_str = Some(ip.to_string());
 
     // Paso 1: 3 sondas ICMP nativas (solo IPv4 en Windows)
     if let IpAddr::V4(ipv4) = ip {
@@ -189,6 +198,8 @@ pub fn probe_device(target: &ProbeTarget) -> ProbeResult {
                 jitter_ms,
                 packet_loss_pct: loss_pct,
                 method: ProbeMethod::Icmp,
+                resolved_ip: resolved_ip_str,
+                dns_error: None,
                 ts: now_ms(),
             };
         }
@@ -217,6 +228,8 @@ pub fn probe_device(target: &ProbeTarget) -> ProbeResult {
                 jitter_ms,
                 packet_loss_pct: loss_pct,
                 method: ProbeMethod::Tcp,
+                resolved_ip: resolved_ip_str,
+                dns_error: None,
                 ts: now_ms(),
             };
         }
@@ -228,6 +241,8 @@ pub fn probe_device(target: &ProbeTarget) -> ProbeResult {
         jitter_ms: 0.0,
         packet_loss_pct: 100.0,
         method: ProbeMethod::None,
+        resolved_ip: resolved_ip_str,
+        dns_error: None,
         ts: now_ms(),
     }
 }
@@ -293,5 +308,21 @@ mod tests {
         assert_eq!(fallback_tcp_ports(2222, ProtocolType::Ssh), vec![2222]);
         assert_eq!(fallback_tcp_ports(0, ProtocolType::Ssh), vec![22]);
         assert!(fallback_tcp_ports(0, ProtocolType::ApiMikrotik).contains(&8728));
+    }
+
+    #[test]
+    fn unresolvable_domain_target_reports_dns_error() {
+        let target = ProbeTarget {
+            device_id: "dev-dns-fail".into(),
+            host: "dominio-inexistente.invalid".into(),
+            port: 0,
+            protocol: ProtocolType::Icmp,
+            is_domain_target: true,
+        };
+        let res = probe_device(&target);
+        assert_eq!(res.local_ms, None);
+        assert_eq!(res.packet_loss_pct, 100.0);
+        assert!(res.resolved_ip.is_none());
+        assert!(res.dns_error.as_deref().unwrap_or("").contains("No se pudo resolver"));
     }
 }

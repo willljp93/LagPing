@@ -5,12 +5,45 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceType {
-    Wan,
     Mikrotik,
+    #[serde(alias = "ubiquiti")]
     Ubnt,
-    Switch,
     ApWifi,
+    WifiClient,
+    Switch,
     Pc,
+    IpTarget,
+    DomainTarget,
+    #[serde(alias = "wan_connection")]
+    Wan,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalCheckStatus {
+    Disabled,
+    Unavailable,
+    PendingSsh,
+    #[default]
+    InsufficientData,
+    Ok,
+    Degraded,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ElementCapabilities {
+    pub category_label: &'static str,
+    pub allowed_protocols: &'static [ProtocolType],
+    pub default_protocol: ProtocolType,
+    pub supports_credentials: bool,
+    pub supports_ssh_terminal: bool,
+    pub supports_remote_ping: bool,
+    pub supports_outbound_interface: bool,
+    pub is_domain_target: bool,
+    pub is_wan_connection: bool,
+    pub local_label: &'static str,
+    pub local_loss_label: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +196,8 @@ pub struct LatencySample {
     pub local_ms: Option<f64>,
     pub internet_ms: Option<f64>,
     pub packet_loss_pct: f64,
+    #[serde(default)]
+    pub external_packet_loss_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -172,6 +207,18 @@ pub struct DeviceMetrics {
     pub internet_ms: Option<f64>,
     pub jitter_ms: f64,
     pub packet_loss_pct: f64,
+    #[serde(default)]
+    pub external_packet_loss_pct: Option<f64>,
+    #[serde(default)]
+    pub external_status: ExternalCheckStatus,
+    #[serde(default)]
+    pub local_probe_method: String,
+    #[serde(default)]
+    pub last_resolved_ip: Option<String>,
+    #[serde(default)]
+    pub last_dns_error: Option<String>,
+    #[serde(default)]
+    pub external_last_checked_ts: Option<i64>,
     pub cpu_pct: Option<i32>,
     pub uptime_text: String,
     pub avg_local_ms: Option<f64>,
@@ -181,6 +228,14 @@ pub struct DeviceMetrics {
     pub min_internet_ms: Option<f64>,
     pub max_internet_ms: Option<f64>,
     pub last_checked_ts: i64,
+}
+
+fn default_outbound_interface() -> String {
+    "default".to_string()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -200,6 +255,12 @@ pub struct NetworkDevice {
     pub credential_profile_id: Option<String>,
     pub internet_target: String,
     pub supports_internet_ping: bool,
+    #[serde(default = "default_outbound_interface")]
+    pub outbound_interface: String,
+    #[serde(default)]
+    pub wan_interface_label: String,
+    #[serde(default = "default_true")]
+    pub local_check_enabled: bool,
     pub warn_local_ms: f64,
     pub warn_internet_ms: f64,
     pub model: String,
@@ -316,6 +377,8 @@ pub struct DeviceFormInput {
     pub session_password: Option<String>,
     pub internet_target: String,
     pub supports_internet_ping: bool,
+    pub outbound_interface: String,
+    pub wan_interface_label: String,
     pub warn_local_ms: f64,
     pub warn_internet_ms: f64,
     pub model: String,
@@ -417,6 +480,7 @@ pub struct ProbeTarget {
     pub host: String,
     pub port: u16,
     pub protocol: ProtocolType,
+    pub is_domain_target: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -426,5 +490,7 @@ pub struct ProbeResult {
     pub jitter_ms: f64,
     pub packet_loss_pct: f64,
     pub method: ProbeMethod,
+    pub resolved_ip: Option<String>,
+    pub dns_error: Option<String>,
     pub ts: i64,
 }
