@@ -82,6 +82,7 @@ pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
     ui.show().map_err(|e| format!("Error al mostrar ventana virtual: {}", e))?;
 
     let mut rt = AppRuntime::new(backend::create_initial_state());
+    rt.state.settings.simulation_mode = true;
     rt.native_backdrop_active = false;
     rt.system_accent_rgb = None;
 

@@ -9,9 +9,9 @@ use crate::models::{
     AccentPresetId, AppSettings, AppState, CardColumnsOption, CardSizeOption, CredentialMode,
     CredentialProfile, DashboardSummary, DashboardViewMode, DeviceFilter, DeviceFormInput,
     DeviceGroup, DeviceMetrics, DeviceStatus, DeviceType, EffectiveCredential, EventSeverity,
-    FaultMode, LatencySample, NetworkDevice, NetworkEvent, ProtocolType, ResolvedAccent,
-    SidebarMode, TerminalLine, TerminalLineKind, TextSizeOption, ThemeMode, TopologyEdgeLayout,
-    TopologyLayout, TopologyNodeLayout, WindowMaterial,
+    FaultMode, LatencySample, NetworkDevice, NetworkEvent, ProbeMethod, ProbeResult, ProtocolType,
+    ResolvedAccent, SidebarMode, TerminalLine, TerminalLineKind, TextSizeOption, ThemeMode,
+    TopologyEdgeLayout, TopologyLayout, TopologyNodeLayout, WindowMaterial,
 };
 
 pub const APP_BRAND_NAME: &str = "LagPing";
@@ -398,13 +398,21 @@ pub fn resolve_accent(preset: AccentPresetId, theme: ThemeMode) -> ResolvedAccen
 }
 
 pub fn get_diagnosis_label(device: &NetworkDevice) -> Option<String> {
+    get_diagnosis_label_for_mode(device, true)
+}
+
+pub fn get_diagnosis_label_for_mode(
+    device: &NetworkDevice,
+    simulation_mode: bool,
+) -> Option<String> {
     if device.paused {
         return None;
     }
     if device.status == DeviceStatus::Offline {
         return Some("Fallo LAN / enlace".to_string());
     }
-    if device.metrics.local_ms.is_some()
+    if simulation_mode
+        && device.metrics.local_ms.is_some()
         && device.supports_internet_ping
         && device.metrics.internet_ms.is_none()
     {
@@ -693,6 +701,7 @@ pub fn default_settings() -> AppSettings {
         global_warn_local_ms: 40.0,
         global_warn_internet_ms: 95.0,
         monitoring_active: true,
+        simulation_mode: false,
     }
 }
 
@@ -948,6 +957,177 @@ pub fn run_poll_cycle(
                 local_ms: sample.local_ms,
                 internet_ms: sample.internet_ms,
                 ts: now,
+                read: false,
+            });
+        }
+    }
+
+    if !new_events.is_empty() {
+        let mut combined = new_events.clone();
+        combined.append(&mut state.events);
+        combined.truncate(MAX_EVENTS);
+        state.events = combined;
+    }
+    new_events
+}
+
+/// Limpia muestras e indicadores simulados al entrar en modo real para no mezclar datos falsos.
+pub fn clear_metrics_for_real_mode(state: &mut AppState) {
+    let now = now_ms();
+    for device in &mut state.devices {
+        device.history.clear();
+        device.metrics = DeviceMetrics {
+            local_ms: None,
+            internet_ms: None,
+            jitter_ms: 0.0,
+            packet_loss_pct: 0.0,
+            cpu_pct: None,
+            uptime_text: "—".to_string(),
+            avg_local_ms: None,
+            min_local_ms: None,
+            max_local_ms: None,
+            avg_internet_ms: None,
+            min_internet_ms: None,
+            max_internet_ms: None,
+            last_checked_ts: now,
+        };
+        if device.paused {
+            device.status = DeviceStatus::Paused;
+        } else {
+            device.status = DeviceStatus::Online;
+        }
+    }
+}
+
+/// Aplica resultados reales (ICMP/TCP) al estado del app.
+/// Mantiene `internet_ms`, `cpu_pct` y `uptime` sin dato hasta integrar SSH real.
+pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec<NetworkEvent> {
+    let mut new_events = Vec::new();
+
+    for res in results {
+        let Some(device) = state.devices.iter_mut().find(|d| d.id == res.device_id) else {
+            continue;
+        };
+        if device.paused {
+            device.status = DeviceStatus::Paused;
+            continue;
+        }
+
+        let prev_status = device.status;
+        let prev_local = device.metrics.local_ms;
+        let had_real_history = !device.history.is_empty();
+
+        let sample = LatencySample {
+            ts: res.ts,
+            local_ms: res.local_ms,
+            internet_ms: None,
+            packet_loss_pct: res.packet_loss_pct,
+        };
+
+        device.history.push(sample.clone());
+        if device.history.len() > MAX_HISTORY_SAMPLES {
+            let overflow = device.history.len() - MAX_HISTORY_SAMPLES;
+            device.history.drain(0..overflow);
+        }
+
+        let locals: Vec<f64> = device.history.iter().filter_map(|s| s.local_ms).collect();
+        let (avg_l, min_l, max_l) = if locals.is_empty() {
+            (None, None, None)
+        } else {
+            let mut min = locals[0];
+            let mut max = locals[0];
+            let mut sum = 0.0;
+            for &v in &locals {
+                if v < min {
+                    min = v;
+                }
+                if v > max {
+                    max = v;
+                }
+                sum += v;
+            }
+            (
+                Some(round1(sum / locals.len() as f64)),
+                Some(round1(min)),
+                Some(round1(max)),
+            )
+        };
+
+        // Si en este ciclo hubo >= 2 respuestas usamos su jitter real; si solo hubo 1, delta respecto a la previa
+        let jitter_ms = if res.jitter_ms > 0.0 {
+            res.jitter_ms
+        } else if let (Some(prev), Some(curr)) = (prev_local, res.local_ms) {
+            round1((curr - prev).abs())
+        } else {
+            0.0
+        };
+
+        device.metrics = DeviceMetrics {
+            local_ms: res.local_ms,
+            internet_ms: None,
+            jitter_ms,
+            packet_loss_pct: res.packet_loss_pct,
+            cpu_pct: None,
+            uptime_text: "—".to_string(),
+            avg_local_ms: avg_l,
+            min_local_ms: min_l,
+            max_local_ms: max_l,
+            avg_internet_ms: None,
+            min_internet_ms: None,
+            max_internet_ms: None,
+            last_checked_ts: res.ts,
+        };
+
+        let next_status = evaluate_status(device, &sample);
+        device.status = next_status;
+
+        let method_tag = match res.method {
+            ProbeMethod::Icmp => "ICMP",
+            ProbeMethod::Tcp => "TCP (respaldo)",
+            ProbeMethod::None => "ICMP/TCP",
+        };
+
+        if (had_real_history && next_status != prev_status)
+            || (!had_real_history && next_status != DeviceStatus::Online)
+        {
+            let (severity, title, detail) = match next_status {
+                DeviceStatus::Offline => (
+                    EventSeverity::Critical,
+                    "Sin respuesta del equipo".to_string(),
+                    format!("{} no responde por {} (100% pérdida).", device.host, method_tag),
+                ),
+                DeviceStatus::Degraded => (
+                    EventSeverity::Warning,
+                    get_diagnosis_label_for_mode(device, false)
+                        .unwrap_or_else(|| "Latencia o pérdida elevada".to_string()),
+                    format!(
+                        "Local ({}): {} · Pérd. {:.0}% · WAN: sin SSH",
+                        method_tag,
+                        format_ms(sample.local_ms),
+                        sample.packet_loss_pct
+                    ),
+                ),
+                DeviceStatus::Online => (
+                    EventSeverity::Recovery,
+                    "Equipo recuperado".to_string(),
+                    format!(
+                        "Volvió a rango normal por {} (local {}).",
+                        method_tag,
+                        format_ms(sample.local_ms)
+                    ),
+                ),
+                DeviceStatus::Paused => continue,
+            };
+            new_events.push(NetworkEvent {
+                id: format!("evt-{}-{}", res.ts, device.id),
+                device_id: Some(device.id.clone()),
+                device_name: device.name.clone(),
+                severity,
+                title,
+                detail,
+                local_ms: sample.local_ms,
+                internet_ms: None,
+                ts: res.ts,
                 read: false,
             });
         }
@@ -1941,7 +2121,11 @@ pub fn load_state() -> AppState {
             return st;
         }
     }
-    create_initial_state()
+    let mut initial = create_initial_state();
+    initial.settings.simulation_mode = false;
+    initial.events.clear();
+    clear_metrics_for_real_mode(&mut initial);
+    initial
 }
 
 pub fn save_state(state: &AppState) {
@@ -2136,5 +2320,46 @@ mod tests {
         assert!(prune_expired_toasts(&mut toasts, 2000));
         assert_eq!(toasts.len(), 1);
         assert_eq!(toasts[0].id, "t2");
+    }
+
+    #[test]
+    fn real_mode_probe_leaves_wan_empty_and_avoids_false_wan_diagnosis() {
+        let mut st = create_initial_state();
+        st.settings.simulation_mode = false;
+        clear_metrics_for_real_mode(&mut st);
+
+        let now = now_ms();
+        let results = vec![
+            ProbeResult {
+                device_id: "dev-mk-core".into(),
+                local_ms: Some(2.4),
+                jitter_ms: 0.6,
+                packet_loss_pct: 0.0,
+                method: ProbeMethod::Icmp,
+                ts: now,
+            },
+            ProbeResult {
+                device_id: "dev-ap-patio".into(),
+                local_ms: None,
+                jitter_ms: 0.0,
+                packet_loss_pct: 100.0,
+                method: ProbeMethod::None,
+                ts: now,
+            },
+        ];
+        let evs = apply_probe_results(&mut st, &results);
+        assert_eq!(evs.len(), 1);
+        assert_eq!(evs[0].severity, EventSeverity::Critical);
+
+        let mk = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert_eq!(mk.status, DeviceStatus::Online);
+        assert_eq!(mk.metrics.local_ms, Some(2.4));
+        assert_eq!(mk.metrics.internet_ms, None);
+        assert_eq!(mk.metrics.cpu_pct, None);
+        assert_eq!(get_diagnosis_label_for_mode(mk, false), None);
+
+        let patio = st.devices.iter().find(|d| d.id == "dev-ap-patio").unwrap();
+        assert_eq!(patio.status, DeviceStatus::Offline);
+        assert_eq!(patio.metrics.packet_loss_pct, 100.0);
     }
 }

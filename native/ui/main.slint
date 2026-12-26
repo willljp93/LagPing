@@ -619,6 +619,7 @@ export component AppWindow inherits Window {
 
     // Ajustes: CRUD perfiles de credenciales + umbrales globales
     in-out property <string> settings-summary-text: "";
+    in-out property <bool> simulation-mode: false;
     in-out property <string> default-wan-target: "1.1.1.1";
     in-out property <string> warn-local-text: "40";
     in-out property <string> warn-wan-text: "95";
@@ -681,6 +682,7 @@ export component AppWindow inherits Window {
     callback save-cred-profile();
     callback delete-cred-profile(string);
     callback set-poll-interval(int);
+    callback set-simulation-mode(bool);
     callback set-default-wan-target(string);
     callback save-global-thresholds(string, string);
     callback export-json();
@@ -942,7 +944,9 @@ export component AppWindow inherits Window {
                                     background: root.monitoring-active ? Theme.ok : Theme.warn;
                                 }
                                 Text {
-                                    text: root.monitoring-active ? ("Sondeo activo · " + root.poll-interval-sec + "s") : "Sondeo en pausa";
+                                    text: root.monitoring-active
+                                        ? ((root.simulation-mode ? "Simulación · " : "Sondeo real · ") + root.poll-interval-sec + "s")
+                                        : "Sondeo en pausa";
                                     color: Theme.text-subtle;
                                     font-size: Theme.fs-xs;
                                     vertical-alignment: center;
@@ -2523,6 +2527,27 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
+
+                                            Rectangle { height: 1px; background: Theme.border; }
+
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                FluentCheckBox {
+                                                    text: "Modo simulación (datos de prueba)";
+                                                    checked: root.simulation-mode;
+                                                    toggled(v) => { root.set-simulation-mode(v); }
+                                                }
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: root.simulation-mode
+                                                        ? "Usando latencias simuladas y fallos de prueba."
+                                                        : "3 sondas ICMP nativas por ciclo con respaldo TCP. WAN pendiente de SSH real.";
+                                                    color: Theme.text-subtle;
+                                                    font-size: Theme.fs-xs;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
                                         }
                                     }
 
@@ -2809,9 +2834,9 @@ export component AppWindow inherits Window {
                                         }
                                     }
 
-                                    // Simulación de fallos
-                                    Text { text: "SIMULAR FALLO EN ESTE EQUIPO"; color: Theme.text-subtle; font-size: 10px; font-weight: 700; }
-                                    HorizontalLayout {
+                                    // Simulación de fallos (solo disponible en modo simulación)
+                                    if (root.simulation-mode) : Text { text: "SIMULAR FALLO EN ESTE EQUIPO"; color: Theme.text-subtle; font-size: 10px; font-weight: 700; }
+                                    if (root.simulation-mode) : HorizontalLayout {
                                         spacing: 5px;
                                         FluentButton { horizontal-stretch: 1; label: "Normal"; btn-height: 26px; pad-x: 6px; active: root.inspector.fault-mode == "none"; clicked => { root.set-fault-mode(root.inspector.id, "none"); } }
                                         FluentButton { horizontal-stretch: 1; label: "Lento"; btn-height: 26px; pad-x: 6px; active: root.inspector.fault-mode == "high_latency"; clicked => { root.set-fault-mode(root.inspector.id, "high_latency"); } }

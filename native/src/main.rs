@@ -2,6 +2,7 @@
 
 mod backend;
 mod models;
+mod net_probe;
 mod snapshot;
 mod win_platform;
 
@@ -9,6 +10,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use slint::{CloseRequestResponse, Color, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -16,8 +18,8 @@ use slint::{CloseRequestResponse, Color, ModelRc, SharedString, Timer, TimerMode
 use models::{
     AccentPresetId, AppState, CardColumnsOption, CardSizeOption, CredentialMode,
     DashboardViewMode, DeviceFilter, DeviceFormInput, DeviceStatus, DeviceType, EventSeverity,
-    FaultMode, NavSection, ProtocolType, SidebarMode, TerminalLine, TerminalLineKind,
-    TextSizeOption, ThemeMode, ToastMessage, WindowMaterial,
+    FaultMode, NavSection, ProbeResult, ProbeTarget, ProtocolType, SidebarMode, TerminalLine,
+    TerminalLineKind, TextSizeOption, ThemeMode, ToastMessage, WindowMaterial,
 };
 
 slint::include_modules!();
@@ -39,6 +41,8 @@ pub struct AppRuntime {
     pub system_accent_rgb: Option<(u8, u8, u8)>,
     pub native_backdrop_active: bool,
     pub last_poll_ms: i64,
+    pub poll_rx: Option<Receiver<Vec<ProbeResult>>>,
+    pub poll_manual_pending: bool,
 }
 
 impl AppRuntime {
@@ -73,6 +77,8 @@ impl AppRuntime {
             system_accent_rgb: None,
             native_backdrop_active: false,
             last_poll_ms: backend::now_ms(),
+            poll_rx: None,
+            poll_manual_pending: false,
         }
     }
 
@@ -426,6 +432,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
     ui.set_nav_title(SharedString::from(nt));
     ui.set_sidebar_mode(SharedString::from(sidebar_key(settings.sidebar_mode)));
     ui.set_monitoring_active(settings.monitoring_active);
+    ui.set_simulation_mode(settings.simulation_mode);
     ui.set_poll_interval_sec(settings.poll_interval_sec as i32);
     ui.set_accent_preset(SharedString::from(accent_key(settings.accent_preset)));
     ui.set_window_material(SharedString::from(material_key(settings.window_material)));
@@ -506,7 +513,8 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 status_key: SharedString::from(status_key(d.status)),
                 status_label: SharedString::from(backend::status_label(d.status)),
                 diagnosis: SharedString::from(
-                    backend::get_diagnosis_label(d).unwrap_or_default(),
+                    backend::get_diagnosis_label_for_mode(d, settings.simulation_mode)
+                        .unwrap_or_default(),
                 ),
                 local_ms_text: SharedString::from(backend::format_ms(d.metrics.local_ms)),
                 wan_ms_text: SharedString::from(backend::format_ms(d.metrics.internet_ms)),
@@ -831,7 +839,10 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 )),
                 status_key: SharedString::from(status_key(d.status)),
                 status_label: SharedString::from(backend::status_label(d.status)),
-                diagnosis: SharedString::from(backend::get_diagnosis_label(d).unwrap_or_default()),
+                diagnosis: SharedString::from(
+                    backend::get_diagnosis_label_for_mode(d, settings.simulation_mode)
+                        .unwrap_or_default(),
+                ),
                 local_ms_text: SharedString::from(backend::format_ms(d.metrics.local_ms)),
                 wan_ms_text: SharedString::from(if d.supports_internet_ping {
                     backend::format_ms(d.metrics.internet_ms)
@@ -854,12 +865,21 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                     backend::format_ms(d.metrics.avg_local_ms),
                     backend::format_ms(d.metrics.max_local_ms)
                 )),
-                stats_wan: SharedString::from(format!(
-                    "{} / {} / {}",
-                    backend::format_ms(d.metrics.min_internet_ms),
-                    backend::format_ms(d.metrics.avg_internet_ms),
-                    backend::format_ms(d.metrics.max_internet_ms)
-                )),
+                stats_wan: SharedString::from(
+                    if !settings.simulation_mode
+                        && d.supports_internet_ping
+                        && d.metrics.internet_ms.is_none()
+                    {
+                        "Pendiente de SSH real".to_string()
+                    } else {
+                        format!(
+                            "{} / {} / {}",
+                            backend::format_ms(d.metrics.min_internet_ms),
+                            backend::format_ms(d.metrics.avg_internet_ms),
+                            backend::format_ms(d.metrics.max_internet_ms)
+                        )
+                    },
+                ),
                 model_text: SharedString::from(d.model.as_str()),
                 firmware_text: SharedString::from(d.firmware.as_str()),
                 notes_text: SharedString::from(d.notes.as_str()),
@@ -1409,14 +1429,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let refresh_tray = refresh_tray.clone();
         ui.on_poll_group(move |gid| {
             let mut r = rt.borrow_mut();
-            let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xCAFE);
-            let (cnt, _evs) = backend::poll_group(&mut r.state, gid.as_str(), &mut rng);
-            r.push_toast(
-                EventSeverity::Info,
-                "Sondeo de grupo completado".into(),
-                format!("Se consultaron {} equipos del grupo.", cnt),
-            );
-            backend::save_state(&r.state);
+            if r.state.settings.simulation_mode {
+                let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xCAFE);
+                let (cnt, _evs) = backend::poll_group(&mut r.state, gid.as_str(), &mut rng);
+                r.push_toast(
+                    EventSeverity::Info,
+                    "Sondeo de grupo completado".into(),
+                    format!("Se consultaron {} equipos del grupo.", cnt),
+                );
+                backend::save_state(&r.state);
+            } else {
+                let ids: Vec<String> = r
+                    .state
+                    .devices
+                    .iter()
+                    .filter(|d| d.group_id == gid.as_str() && !d.paused)
+                    .map(|d| d.id.clone())
+                    .collect();
+                let dispatched = start_real_poll_wave(&mut r, Some(&ids), true);
+                if dispatched > 0 {
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Sondeo real de grupo".into(),
+                        format!("Enviando 3 sondas a {} equipos del grupo…", dispatched),
+                    );
+                } else if r.poll_rx.is_some() {
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Sondeo en curso".into(),
+                        "Espera a que finalice el ciclo actual.".into(),
+                    );
+                }
+            }
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
@@ -1489,28 +1533,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let refresh_tray = refresh_tray.clone();
         ui.on_poll_now(move |target| {
             let mut r = rt.borrow_mut();
-            let target_opt = if target.is_empty() {
-                None
+            if r.state.settings.simulation_mode {
+                let target_opt = if target.is_empty() {
+                    None
+                } else {
+                    Some(target.as_str())
+                };
+                let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xBEEF);
+                let evs = backend::run_poll_cycle(&mut r.state, target_opt, &mut rng);
+                r.last_poll_ms = backend::now_ms();
+                if let Some(first) = evs.first() {
+                    r.push_toast(
+                        first.severity,
+                        format!("{}: {}", first.device_name, first.title),
+                        first.detail.clone(),
+                    );
+                } else {
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Sondeo simulado completado".to_string(),
+                        "Métricas duales actualizadas.".to_string(),
+                    );
+                }
+                backend::save_state(&r.state);
             } else {
-                Some(target.as_str())
-            };
-            let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0xBEEF);
-            let evs = backend::run_poll_cycle(&mut r.state, target_opt, &mut rng);
-            r.last_poll_ms = backend::now_ms();
-            if let Some(first) = evs.first() {
-                r.push_toast(
-                    first.severity,
-                    format!("{}: {}", first.device_name, first.title),
-                    first.detail.clone(),
-                );
-            } else {
-                r.push_toast(
-                    EventSeverity::Info,
-                    "Sondeo completado".to_string(),
-                    "Métricas duales actualizadas.".to_string(),
-                );
+                let filter_ids = if target.is_empty() {
+                    None
+                } else {
+                    Some(vec![target.to_string()])
+                };
+                let dispatched = start_real_poll_wave(&mut r, filter_ids.as_deref(), true);
+                if dispatched > 0 {
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Sondeo real iniciado".to_string(),
+                        format!(
+                            "Enviando 3 sondas ICMP/TCP a {} equipo(s)…",
+                            dispatched
+                        ),
+                    );
+                } else if r.poll_rx.is_some() {
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Sondeo en curso".to_string(),
+                        "Espera un momento a que termine el lote actual.".to_string(),
+                    );
+                } else {
+                    r.push_toast(
+                        EventSeverity::Info,
+                        "Sin equipos activos".to_string(),
+                        "Reanuda un equipo para sondear.".to_string(),
+                    );
+                }
             }
-            backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
@@ -1612,6 +1687,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let refresh_tray = refresh_tray.clone();
         ui.on_set_fault_mode(move |id, mode| {
             let mut r = rt.borrow_mut();
+            if !r.state.settings.simulation_mode {
+                r.push_toast(
+                    EventSeverity::Info,
+                    "Disponible solo en simulación".into(),
+                    "Activa \"Modo simulación\" en Ajustes para probar fallos.".into(),
+                );
+                if let Some(u) = w.upgrade() {
+                    sync_ui_from_state(&u, &r);
+                }
+                return;
+            }
             let fm = match mode.as_str() {
                 "high_latency" => FaultMode::HighLatency,
                 "packet_loss" => FaultMode::PacketLoss,
@@ -2291,16 +2377,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let rt = rt.clone();
         let w = weak_ui.clone();
         let refresh_tray = refresh_tray.clone();
+        ui.on_set_simulation_mode(move |sim| {
+            let mut r = rt.borrow_mut();
+            r.state.settings.simulation_mode = sim;
+            r.poll_rx = None;
+            r.poll_manual_pending = false;
+            if sim {
+                let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0x51A0);
+                let _ = backend::run_poll_cycle(&mut r.state, None, &mut rng);
+                r.push_toast(
+                    EventSeverity::Info,
+                    "Modo simulación activo".into(),
+                    "Se muestran datos ficticios para pruebas y capturas.".into(),
+                );
+            } else {
+                backend::clear_metrics_for_real_mode(&mut r.state);
+                let dispatched = start_real_poll_wave(&mut r, None, false);
+                r.push_toast(
+                    EventSeverity::Info,
+                    "Sondeo real activo".into(),
+                    if dispatched > 0 {
+                        format!("Enviando 3 sondas ICMP/TCP a {} equipos…", dispatched)
+                    } else {
+                        "WAN pendiente de integración SSH real.".into()
+                    },
+                );
+            }
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+            refresh_tray(&r);
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         ui.on_reset_demo_data(move || {
             let mut r = rt.borrow_mut();
+            r.poll_rx = None;
+            r.poll_manual_pending = false;
             r.state = backend::create_initial_state();
+            r.state.settings.simulation_mode = true;
             r.selected_device_id = None;
             r.secrets = backend::SessionSecrets::default();
             r.filter = DeviceFilter::default();
             r.push_toast(
                 EventSeverity::Info,
                 "Datos demo restablecidos".into(),
-                String::new(),
+                "Modo simulación activado para conservar los datos de ejemplo.".into(),
             );
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
@@ -2327,34 +2453,80 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if now - r.last_poll_ms < interval_ms {
                 return;
             }
-            r.last_poll_ms = now;
-            let mut rng = backend::Rng::new(now as u64 ^ 0x1337);
-            let evs = backend::run_poll_cycle(&mut r.state, None, &mut rng);
-            if let Some(first) = evs.first() {
-                r.push_toast(
-                    first.severity,
-                    format!("{}: {}", first.device_name, first.title),
-                    first.detail.clone(),
-                );
+            if r.state.settings.simulation_mode {
+                r.last_poll_ms = now;
+                let mut rng = backend::Rng::new(now as u64 ^ 0x1337);
+                let evs = backend::run_poll_cycle(&mut r.state, None, &mut rng);
+                if let Some(first) = evs.first() {
+                    r.push_toast(
+                        first.severity,
+                        format!("{}: {}", first.device_name, first.title),
+                        first.detail.clone(),
+                    );
+                }
+                if let Some(u) = w.upgrade() {
+                    sync_ui_from_state(&u, &r);
+                }
+                refresh_tray(&r);
+            } else if r.poll_rx.is_none() {
+                start_real_poll_wave(&mut r, None, false);
             }
-            if let Some(u) = w.upgrade() {
-                sync_ui_from_state(&u, &r);
-            }
-            refresh_tray(&r);
         });
     }
 
-    // Temporizador 2: cierre automático de notificaciones toast (~4.2 s)
+    // Temporizador 2: cierre automático de toasts (~4.2 s) y drenaje de resultados reales en segundo plano
     let toast_timer = Timer::default();
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
+        let refresh_tray = refresh_tray.clone();
         toast_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
             let mut r = rt.borrow_mut();
-            if backend::prune_expired_toasts(&mut r.toasts, backend::now_ms()) {
+            let mut dirty = backend::prune_expired_toasts(&mut r.toasts, backend::now_ms());
+            let mut refresh_needed = false;
+
+            let recv_outcome = r.poll_rx.as_ref().map(|rx| rx.try_recv());
+            if let Some(outcome) = recv_outcome {
+                match outcome {
+                    Ok(results) => {
+                        r.poll_rx = None;
+                        let manual = r.poll_manual_pending;
+                        r.poll_manual_pending = false;
+                        let evs = backend::apply_probe_results(&mut r.state, &results);
+                        if let Some(first) = evs.first() {
+                            r.push_toast(
+                                first.severity,
+                                format!("{}: {}", first.device_name, first.title),
+                                first.detail.clone(),
+                            );
+                        } else if manual {
+                            r.push_toast(
+                                EventSeverity::Info,
+                                "Sondeo real completado".into(),
+                                format!("{} equipo(s) actualizados (ICMP/TCP).", results.len()),
+                            );
+                        }
+                        if !evs.is_empty() || manual {
+                            backend::save_state(&r.state);
+                        }
+                        dirty = true;
+                        refresh_needed = true;
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        r.poll_rx = None;
+                        r.poll_manual_pending = false;
+                    }
+                    Err(TryRecvError::Empty) => {}
+                }
+            }
+
+            if dirty {
                 if let Some(u) = w.upgrade() {
                     sync_ui_from_state(&u, &r);
                 }
+            }
+            if refresh_needed {
+                refresh_tray(&r);
             }
         });
     }
@@ -2514,7 +2686,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    // Disparar una oleada real inicial al abrir para mostrar latencias reales de inmediato
+    {
+        let mut r = rt.borrow_mut();
+        if r.state.settings.monitoring_active && !r.state.settings.simulation_mode {
+            start_real_poll_wave(&mut r, None, false);
+        }
+    }
+
     // Bucle nativo de Slint: permanece vivo mientras el icono de la bandeja esté activo
     slint::run_event_loop_until_quit()?;
     Ok(())
+}
+
+fn start_real_poll_wave(
+    rt: &mut AppRuntime,
+    filter_ids: Option<&[String]>,
+    manual: bool,
+) -> usize {
+    if rt.poll_rx.is_some() {
+        return 0;
+    }
+    let targets: Vec<ProbeTarget> = rt
+        .state
+        .devices
+        .iter()
+        .filter(|d| !d.paused)
+        .filter(|d| match filter_ids {
+            Some(ids) => ids.iter().any(|id| id == &d.id),
+            None => true,
+        })
+        .map(|d| ProbeTarget {
+            device_id: d.id.clone(),
+            host: d.host.clone(),
+            port: d.port,
+            protocol: d.protocol,
+        })
+        .collect();
+    let count = targets.len();
+    if count == 0 {
+        return 0;
+    }
+    rt.last_poll_ms = backend::now_ms();
+    rt.poll_manual_pending = manual;
+    rt.poll_rx = Some(net_probe::spawn_probe_batch(targets));
+    count
 }

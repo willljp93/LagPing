@@ -254,6 +254,8 @@ pub struct AppSettings {
     pub global_warn_local_ms: f64,
     pub global_warn_internet_ms: f64,
     pub monitoring_active: bool,
+    #[serde(default)]
+    pub simulation_mode: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -400,4 +402,29 @@ pub struct ResolvedAccent {
     pub soft_hex: String,
     pub contrast_hex: String,
     pub label: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProbeMethod {
+    Icmp,
+    Tcp,
+    None,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProbeTarget {
+    pub device_id: String,
+    pub host: String,
+    pub port: u16,
+    pub protocol: ProtocolType,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProbeResult {
+    pub device_id: String,
+    pub local_ms: Option<f64>,
+    pub jitter_ms: f64,
+    pub packet_loss_pct: f64,
+    pub method: ProbeMethod,
+    pub ts: i64,
 }
