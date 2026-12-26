@@ -310,9 +310,11 @@ export component FluentTextInput inherits Rectangle {
     in property <bool> monospace: false;
     in property <bool> disabled: false;
     in property <bool> show-search-icon: false;
+    in property <bool> show-clear: false;
     in property <int> focus-token: 0;
     callback edited(string);
     callback accepted(string);
+    callback cleared();
 
     changed focus-token => {
         if (root.focus-token > 0) {
@@ -341,7 +343,7 @@ export component FluentTextInput inherits Rectangle {
     if (root.text == "") : Text {
         x: root.show-search-icon ? 28px : 10px;
         y: 0px;
-        width: parent.width - (root.show-search-icon ? 36px : 20px);
+        width: parent.width - (root.show-search-icon ? 36px : 20px) - (root.show-clear ? 22px : 0px);
         height: parent.height;
         text: root.placeholder-text;
         color: Theme.text-subtle;
@@ -354,7 +356,7 @@ export component FluentTextInput inherits Rectangle {
     ti := TextInput {
         x: root.show-search-icon ? 28px : 10px;
         y: 0px;
-        width: parent.width - (root.show-search-icon ? 36px : 20px);
+        width: parent.width - (root.show-search-icon ? 36px : 20px) - (root.show-clear && root.text != "" ? 24px : 0px);
         height: parent.height;
         enabled: !root.disabled;
         text <=> root.text;
@@ -367,6 +369,34 @@ export component FluentTextInput inherits Rectangle {
         vertical-alignment: center;
         edited => { root.edited(self.text); }
         accepted => { root.accepted(self.text); }
+    }
+
+    if (root.show-clear && root.text != "" && !root.disabled) : clear-ti := TouchArea {
+        x: parent.width - 26px;
+        y: (parent.height - 20px) / 2;
+        width: 20px;
+        height: 20px;
+        mouse-cursor: pointer;
+        clicked => {
+            root.text = "";
+            root.cleared();
+        }
+
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            background: clear-ti.has-hover ? Theme.surface-hover : transparent;
+            Image {
+                x: 4px;
+                y: 4px;
+                width: 12px;
+                height: 12px;
+                source: @image-url("../assets/icons/x.svg");
+                colorize: clear-ti.has-hover ? Theme.text : Theme.text-subtle;
+                image-fit: contain;
+            }
+        }
     }
 }
 
@@ -531,17 +561,23 @@ export component FluentSelect inherits Rectangle {
     in property <string> selected-label: "Seleccionar";
     in property <string> prefix: "";
     in property <bool> disabled: false;
+    in property <bool> active-filter: false;
+    in property <bool> show-clear: false;
     in property <length> control-height: 32px;
     in property <bool> popup-open: false;
     callback toggled();
     callback selected(string);
+    callback cleared();
 
     height: root.control-height;
     border-radius: 6px;
     border-width: 1px;
-    border-color: root.popup-open ? Theme.accent : Theme.border;
-    background: root.disabled ? Theme.surface-alt : (ta.has-hover ? Theme.surface-hover : Theme.surface);
+    border-color: root.popup-open || root.active-filter ? Theme.accent : Theme.border;
+    background: root.disabled ? Theme.surface-alt
+        : (root.active-filter ? (ta.has-hover ? Theme.accent-soft : Theme.surface)
+            : (ta.has-hover ? Theme.surface-hover : Theme.surface));
     opacity: root.disabled ? 0.6 : 1.0;
+    clip: true;
 
     ta := TouchArea {
         enabled: !root.disabled;
@@ -551,17 +587,44 @@ export component FluentSelect inherits Rectangle {
 
     HorizontalLayout {
         padding-left: 10px;
-        padding-right: 8px;
-        spacing: 6px;
+        padding-right: 7px;
+        spacing: 4px;
 
         Text {
             text: root.prefix != "" ? (root.prefix + ": " + root.selected-label) : root.selected-label;
-            color: Theme.text;
+            color: root.active-filter ? Theme.accent : Theme.text;
             font-size: Theme.fs-sm;
-            font-weight: 500;
+            font-weight: root.active-filter ? 600 : 500;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
+            min-width: 0px;
+        }
+
+        if (root.show-clear && !root.disabled) : VerticalLayout {
+            alignment: center;
+            clear-sel := TouchArea {
+                width: 18px;
+                height: 18px;
+                mouse-cursor: pointer;
+                clicked => { root.cleared(); }
+
+                Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 4px;
+                    background: clear-sel.has-hover ? Theme.accent-soft : transparent;
+                    Image {
+                        x: 3.5px;
+                        y: 3.5px;
+                        width: 11px;
+                        height: 11px;
+                        source: @image-url("../assets/icons/x.svg");
+                        colorize: clear-sel.has-hover ? Theme.accent : Theme.text-muted;
+                        image-fit: contain;
+                    }
+                }
+            }
         }
 
         VerticalLayout {
@@ -570,7 +633,7 @@ export component FluentSelect inherits Rectangle {
                 width: 13px;
                 height: 13px;
                 source: @image-url("../assets/icons/chevron-down.svg");
-                colorize: Theme.text-muted;
+                colorize: root.active-filter ? Theme.accent : Theme.text-muted;
                 image-fit: contain;
             }
         }

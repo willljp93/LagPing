@@ -55,6 +55,10 @@ mod imp {
     use windows_sys::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute};
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     use windows_sys::Win32::UI::Controls::MARGINS;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IsWindowVisible, SetWindowPos, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER,
+    };
 
     const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
     const DWMWA_CAPTION_COLOR: u32 = 35;
@@ -109,17 +113,28 @@ mod imp {
             .select();
     }
 
-    pub fn apply_window_material(window: &slint::Window, material: WindowMaterial, dark: bool) {
+    /// Aplica el material DWM nativo en Windows 11.
+    /// Devuelve `(hwnd_aplicado, backdrop_activo)`.
+    pub fn apply_window_material(
+        window: &slint::Window,
+        material: WindowMaterial,
+        dark: bool,
+    ) -> (bool, bool) {
         let wh = window.window_handle();
         let Ok(raw) = wh.window_handle() else {
-            return;
+            return (false, false);
         };
         let RawWindowHandle::Win32(win32) = raw.as_raw() else {
-            return;
+            return (false, false);
         };
         let hwnd = win32.hwnd.get() as HWND;
         if hwnd.is_null() {
-            return;
+            return (false, false);
+        }
+        unsafe {
+            if IsWindowVisible(hwnd) == 0 {
+                return (false, false);
+            }
         }
 
         let dark_val: i32 = if dark { 1 } else { 0 };
@@ -157,7 +172,7 @@ mod imp {
             },
         };
 
-        unsafe {
+        let (hr_margins, hr_backdrop) = unsafe {
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -170,14 +185,40 @@ mod imp {
                 (&caption_color as *const u32).cast::<c_void>(),
                 std::mem::size_of::<u32>() as u32,
             );
-            let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-            let _ = DwmSetWindowAttribute(
+            let hr_m = DwmExtendFrameIntoClientArea(hwnd, &margins);
+            let hr_b = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_SYSTEMBACKDROP_TYPE,
                 (&backdrop as *const i32).cast::<c_void>(),
                 std::mem::size_of::<i32>() as u32,
             );
-        }
+
+            if material != WindowMaterial::Solid && (hr_m != 0 || hr_b != 0) {
+                let reset_margins = MARGINS {
+                    cxLeftWidth: 0,
+                    cxRightWidth: 0,
+                    cyTopHeight: 0,
+                    cyBottomHeight: 0,
+                };
+                let _ = DwmExtendFrameIntoClientArea(hwnd, &reset_margins);
+            }
+
+            let _ = SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+            (hr_m, hr_b)
+        };
+
+        (
+            true,
+            material != WindowMaterial::Solid && hr_margins == 0 && hr_backdrop == 0,
+        )
     }
 
     fn load_embedded_tray_icon() -> Option<Icon> {
@@ -310,7 +351,13 @@ mod imp {
 
     pub fn init_transparent_backend() {}
 
-    pub fn apply_window_material(_window: &slint::Window, _material: WindowMaterial, _dark: bool) {}
+    pub fn apply_window_material(
+        _window: &slint::Window,
+        _material: WindowMaterial,
+        _dark: bool,
+    ) -> (bool, bool) {
+        (true, false)
+    }
 
     pub struct SystemTrayController;
 

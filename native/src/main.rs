@@ -940,7 +940,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = AppWindow::new()?;
     let mut initial_rt = AppRuntime::new(backend::load_state());
     initial_rt.system_accent_rgb = win_platform::read_windows_accent_rgb();
-    initial_rt.native_backdrop_active = cfg!(target_os = "windows");
+    initial_rt.native_backdrop_active = false;
 
     let rt = Rc::new(RefCell::new(initial_rt));
     sync_ui_from_state(&ui, &rt.borrow());
@@ -1162,11 +1162,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.system_accent_rgb = win_platform::read_windows_accent_rgb();
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
-                win_platform::apply_window_material(
+                let (_, backdrop_ok) = win_platform::apply_window_material(
                     u.window(),
                     r.state.settings.window_material,
                     r.state.settings.theme == ThemeMode::Dark,
                 );
+                r.native_backdrop_active = backdrop_ok;
                 sync_ui_from_state(&u, &r);
             }
         });
@@ -1184,11 +1185,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.system_accent_rgb = win_platform::read_windows_accent_rgb();
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
-                win_platform::apply_window_material(
+                let (_, backdrop_ok) = win_platform::apply_window_material(
                     u.window(),
                     r.state.settings.window_material,
                     r.state.settings.theme == ThemeMode::Dark,
                 );
+                r.native_backdrop_active = backdrop_ok;
                 sync_ui_from_state(&u, &r);
             }
         });
@@ -1229,11 +1231,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
-                win_platform::apply_window_material(
+                let (_, backdrop_ok) = win_platform::apply_window_material(
                     u.window(),
                     r.state.settings.window_material,
                     r.state.settings.theme == ThemeMode::Dark,
                 );
+                r.native_backdrop_active = backdrop_ok;
                 sync_ui_from_state(&u, &r);
             }
         });
@@ -2374,6 +2377,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     win_platform::TrayAction::ShowWindow => {
                         if let Some(u) = w.upgrade() {
                             let _ = u.show();
+                            let mut r = rt.borrow_mut();
+                            let (_, backdrop_ok) = win_platform::apply_window_material(
+                                u.window(),
+                                r.state.settings.window_material,
+                                r.state.settings.theme == ThemeMode::Dark,
+                            );
+                            r.native_backdrop_active = backdrop_ok;
+                            sync_ui_from_state(&u, &r);
                         }
                     }
                     win_platform::TrayAction::PollAll => {
@@ -2407,18 +2418,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         r.active_nav = NavSection::Events;
                         if let Some(u) = w.upgrade() {
                             let _ = u.show();
+                            let (_, backdrop_ok) = win_platform::apply_window_material(
+                                u.window(),
+                                r.state.settings.window_material,
+                                r.state.settings.theme == ThemeMode::Dark,
+                            );
+                            r.native_backdrop_active = backdrop_ok;
                             sync_ui_from_state(&u, &r);
                         }
                     }
                     win_platform::TrayAction::TestAlert => {
                         let mut r = rt.borrow_mut();
                         r.push_toast(
-                            EventSeverity::Warning,
+                            EventSeverity::Info,
                             "Alerta de prueba · Bandeja Windows".into(),
                             "Notificación activada desde la zona de notificaciones.".into(),
                         );
                         if let Some(u) = w.upgrade() {
                             let _ = u.show();
+                            let (_, backdrop_ok) = win_platform::apply_window_material(
+                                u.window(),
+                                r.state.settings.window_material,
+                                r.state.settings.theme == ThemeMode::Dark,
+                            );
+                            r.native_backdrop_active = backdrop_ok;
                             sync_ui_from_state(&u, &r);
                         }
                     }
@@ -2430,15 +2453,65 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Mostrar ventana y aplicar material DWM real de Windows 11 sobre el HWND
+    // Mostrar ventana y aplicar material DWM real una vez que winit cree y muestre el HWND
     ui.show()?;
     {
-        let r = rt.borrow();
-        win_platform::apply_window_material(
+        let mut r = rt.borrow_mut();
+        let (hwnd_ok, backdrop_ok) = win_platform::apply_window_material(
             ui.window(),
             r.state.settings.window_material,
             r.state.settings.theme == ThemeMode::Dark,
         );
+        if hwnd_ok {
+            r.native_backdrop_active = backdrop_ok;
+            sync_ui_from_state(&ui, &r);
+        }
+    }
+
+    let dwm_init_timer = Rc::new(Timer::default());
+    {
+        let dwm_timer_ref = dwm_init_timer.clone();
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        let attempts = Rc::new(RefCell::new(0u32));
+        dwm_init_timer.start(TimerMode::Repeated, Duration::from_millis(25), move || {
+            let mut att = attempts.borrow_mut();
+            *att += 1;
+            let Some(u) = w.upgrade() else {
+                dwm_timer_ref.stop();
+                return;
+            };
+            let mut r = rt.borrow_mut();
+            let (hwnd_ok, backdrop_ok) = win_platform::apply_window_material(
+                u.window(),
+                r.state.settings.window_material,
+                r.state.settings.theme == ThemeMode::Dark,
+            );
+            if hwnd_ok || *att >= 40 {
+                if hwnd_ok {
+                    r.native_backdrop_active = backdrop_ok;
+                    sync_ui_from_state(&u, &r);
+                    // Segundo refresco tras el primer intercambio del compositor DWM
+                    let rt2 = rt.clone();
+                    let w2 = w.clone();
+                    Timer::single_shot(Duration::from_millis(140), move || {
+                        if let Some(u2) = w2.upgrade() {
+                            let mut r2 = rt2.borrow_mut();
+                            let (ok2, b2) = win_platform::apply_window_material(
+                                u2.window(),
+                                r2.state.settings.window_material,
+                                r2.state.settings.theme == ThemeMode::Dark,
+                            );
+                            if ok2 {
+                                r2.native_backdrop_active = b2;
+                                sync_ui_from_state(&u2, &r2);
+                            }
+                        }
+                    });
+                }
+                dwm_timer_ref.stop();
+            }
+        });
     }
 
     // Bucle nativo de Slint: permanece vivo mientras el icono de la bandeja esté activo

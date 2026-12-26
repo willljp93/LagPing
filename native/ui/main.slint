@@ -50,7 +50,7 @@ component NavItemRow inherits Rectangle {
     in property <int> badge: 0;
     callback clicked();
 
-    height: 36px;
+    height: max(36px, 16px + 20px * Theme.text-scale);
     border-radius: 6px;
     background: root.active ? Theme.surface : (ta.has-hover ? Theme.surface-hover : transparent);
     border-width: root.active ? 1px : 0px;
@@ -146,7 +146,8 @@ component KpiTile inherits FluentCard {
     in property <image> icon;
     in property <color> value-color: Theme.text;
 
-    height: 76px;
+    height: max(76px, 28px + 58px * Theme.text-scale);
+    clip: true;
 
     HorizontalLayout {
         padding: 12px;
@@ -154,7 +155,9 @@ component KpiTile inherits FluentCard {
 
         VerticalLayout {
             horizontal-stretch: 1;
+            min-width: 0px;
             spacing: 2px;
+            alignment: center;
             Text {
                 text: root.label;
                 color: Theme.text-subtle;
@@ -203,10 +206,23 @@ component DeviceCard inherits Rectangle {
     in property <DeviceCardItem> item;
     in property <string> size-mode: "standard";
     in property <bool> selected: false;
+    in property <float> density: 1.0;
+    in property <length> card-height: 174px;
     callback open-inspector();
     callback open-terminal();
 
-    height: root.size-mode == "compact" ? 156px : (root.size-mode == "large" ? 256px : 182px);
+    property <float> eff-scale: Theme.text-scale * (root.density < 0.96 ? clamp(root.density + 0.04, 0.78, 1.0) : 1.0);
+    property <length> pad: root.size-mode == "compact"
+        ? (8px * root.density)
+        : (root.size-mode == "large" ? (11px * root.density) : (10px * root.density));
+    property <length> gap: 5px * root.density;
+    property <length> icon-box: root.size-mode == "compact" ? (24px * root.density) : (28px * root.density);
+    property <length> icon-sz: root.size-mode == "compact" ? (14px * root.density) : (16px * root.density);
+    property <length> spark-h: root.size-mode == "compact"
+        ? max(30px, 36px * root.density)
+        : (root.size-mode == "large" ? max(44px, 58px * root.density) : max(36px, 46px * root.density));
+
+    height: root.card-height;
     border-radius: 8px;
     border-width: root.selected ? 1.5px : 1px;
     border-color: root.selected ? Theme.accent : (card-ta.has-hover ? Theme.border-strong : Theme.border);
@@ -219,27 +235,29 @@ component DeviceCard inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: root.size-mode == "compact" ? 10px : 12px;
-        spacing: root.size-mode == "compact" ? 5px : 7px;
+        padding: root.pad;
+        spacing: root.gap;
 
         // Encabezado con icono de tipo de equipo y estado
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 7px * root.density;
+            min-width: 0px;
+
             VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 28px;
-                    height: 28px;
+                    width: root.icon-box;
+                    height: root.icon-box;
                     border-radius: 6px;
                     background: root.item.status-key == "offline"
                         ? Theme.err-soft
                         : (root.item.status-key == "degraded" ? Theme.warn-soft : Theme.surface-alt);
 
                     Image {
-                        x: 6px;
-                        y: 6px;
-                        width: 16px;
-                        height: 16px;
+                        x: (root.icon-box - root.icon-sz) / 2;
+                        y: (root.icon-box - root.icon-sz) / 2;
+                        width: root.icon-sz;
+                        height: root.icon-sz;
                         source: Theme.device-icon(root.item.type-key);
                         colorize: Theme.status-color(root.item.status-key);
                         image-fit: contain;
@@ -249,24 +267,26 @@ component DeviceCard inherits Rectangle {
 
             VerticalLayout {
                 horizontal-stretch: 1;
+                min-width: 0px;
+                alignment: center;
                 spacing: 1px;
                 Text {
                     text: root.item.name;
                     color: Theme.text;
-                    font-size: Theme.fs-md;
+                    font-size: 12.5px * root.eff-scale;
                     font-weight: 600;
                     overflow: elide;
                 }
-                Text {
+                if (root.size-mode != "compact") : Text {
                     text: root.item.host + " · " + root.item.type-label + (root.item.port-text != "" ? (" :" + root.item.port-text) : "");
                     color: Theme.text-subtle;
-                    font-size: Theme.fs-xs;
+                    font-size: 10.5px * root.eff-scale;
                     overflow: elide;
                 }
             }
 
             VerticalLayout {
-                alignment: start;
+                alignment: root.size-mode == "compact" ? center : start;
                 HorizontalLayout {
                     spacing: 4px;
                     VerticalLayout {
@@ -281,7 +301,7 @@ component DeviceCard inherits Rectangle {
                     Text {
                         text: root.item.status-label;
                         color: Theme.status-color(root.item.status-key);
-                        font-size: Theme.fs-xs;
+                        font-size: 10.5px * root.eff-scale;
                         font-weight: 700;
                         vertical-alignment: center;
                     }
@@ -291,60 +311,79 @@ component DeviceCard inherits Rectangle {
 
         // Métricas duales (Local + Internet)
         HorizontalLayout {
-            spacing: 12px;
+            spacing: 10px * root.density;
+            min-width: 0px;
+
             VerticalLayout {
                 spacing: 0px;
-                Text { text: "LOCAL"; color: Theme.text-subtle; font-size: Theme.fs-xs; font-weight: 600; }
+                min-width: 0px;
+                Text {
+                    text: "LOCAL";
+                    color: Theme.text-subtle;
+                    font-size: (root.size-mode == "compact" ? 9.5px : 10px) * root.eff-scale;
+                    font-weight: 600;
+                    overflow: elide;
+                }
                 Text {
                     text: root.item.local-ms-text;
                     color: root.item.status-key == "offline" ? Theme.err : Theme.text;
-                    font-size: root.size-mode == "large" ? 17px * Theme.text-scale : 14.5px * Theme.text-scale;
+                    font-size: (root.size-mode == "large" ? 16.5px : (root.size-mode == "compact" ? 13.5px : 14.5px)) * root.eff-scale;
                     font-weight: 700;
+                    overflow: elide;
                 }
                 if (root.size-mode == "large") : Text {
                     text: root.item.min-avg-max-local;
                     color: Theme.text-subtle;
                     font-family: "Consolas";
-                    font-size: 10px;
+                    font-size: 10px * root.eff-scale;
+                    overflow: elide;
                 }
             }
+
             VerticalLayout {
                 spacing: 0px;
+                min-width: 0px;
                 Text {
                     text: root.item.supports-wan ? ("WAN " + root.item.wan-target) : "INTERNET";
                     color: Theme.text-subtle;
-                    font-size: Theme.fs-xs;
+                    font-size: (root.size-mode == "compact" ? 9.5px : 10px) * root.eff-scale;
                     font-weight: 600;
+                    overflow: elide;
                 }
                 Text {
                     text: root.item.supports-wan ? root.item.wan-ms-text : "—";
                     color: root.item.supports-wan ? Theme.accent : Theme.text-subtle;
-                    font-size: root.size-mode == "large" ? 17px * Theme.text-scale : 14.5px * Theme.text-scale;
+                    font-size: (root.size-mode == "large" ? 16.5px : (root.size-mode == "compact" ? 13.5px : 14.5px)) * root.eff-scale;
                     font-weight: 700;
+                    overflow: elide;
                 }
                 if (root.size-mode == "large" && root.item.supports-wan) : Text {
                     text: root.item.min-avg-max-wan;
                     color: Theme.text-subtle;
                     font-family: "Consolas";
-                    font-size: 10px;
+                    font-size: 10px * root.eff-scale;
+                    overflow: elide;
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
-            if (root.item.diagnosis != "") : VerticalLayout {
+
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+
+            if (root.size-mode != "compact" && root.item.diagnosis != "" && root.density >= 0.88) : VerticalLayout {
                 alignment: center;
                 Rectangle {
                     border-radius: 4px;
                     background: root.item.status-key == "offline" ? Theme.err-soft : Theme.warn-soft;
-                    height: 20px;
+                    height: max(20px, 14px * root.eff-scale + 6px);
                     HorizontalLayout {
                         padding-left: 6px;
                         padding-right: 6px;
                         Text {
                             text: root.item.diagnosis;
                             color: root.item.status-key == "offline" ? Theme.err : Theme.warn;
-                            font-size: Theme.fs-xs;
+                            font-size: 10px * root.eff-scale;
                             font-weight: 600;
                             vertical-alignment: center;
+                            overflow: elide;
                         }
                     }
                 }
@@ -353,7 +392,7 @@ component DeviceCard inherits Rectangle {
 
         // Sparkline vectorial ocupando el 100% del ancho de la tarjeta
         Rectangle {
-            height: root.size-mode == "compact" ? 38px : (root.size-mode == "large" ? 64px : 50px);
+            height: root.spark-h;
             border-radius: 5px;
             border-width: 1px;
             border-color: Theme.border.with-alpha(0.6);
@@ -419,39 +458,43 @@ component DeviceCard inherits Rectangle {
         // Extras exclusivos de tarjeta Amplia
         if (root.size-mode == "large") : VerticalLayout {
             spacing: 2px;
+            min-width: 0px;
             Text {
                 text: "CPU " + root.item.cpu-text + " · Uptime " + root.item.uptime-text
                     + (root.item.model-text != "" ? (" · " + root.item.model-text) : "");
                 color: Theme.text-muted;
                 font-family: "Consolas";
-                font-size: Theme.fs-xs;
+                font-size: 10.5px * root.eff-scale;
                 overflow: elide;
             }
             if (root.item.notes-text != "") : Text {
                 text: root.item.notes-text;
                 color: Theme.text-subtle;
-                font-size: Theme.fs-xs;
+                font-size: 10.5px * root.eff-scale;
                 overflow: elide;
             }
         }
 
-        // Pie de tarjeta con metadatos y acceso rápido SSH
-        HorizontalLayout {
+        // Pie de tarjeta con metadatos y acceso rápido SSH (oculto en Compacta)
+        if (root.size-mode != "compact") : HorizontalLayout {
             spacing: 6px;
+            min-width: 0px;
             Text {
-                text: root.item.group-name + (root.size-mode != "compact" ? (" · Jitter " + root.item.jitter-text + " · Pérd. " + root.item.loss-text) : "");
+                text: root.item.group-name + (root.density >= 0.88 ? (" · Jitter " + root.item.jitter-text + " · Pérd. " + root.item.loss-text) : "");
                 color: Theme.text-subtle;
-                font-size: Theme.fs-xs;
+                font-size: 10.5px * root.eff-scale;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+                min-width: 0px;
                 overflow: elide;
             }
             FluentButton {
-                label: "SSH";
+                label: root.density < 0.83 ? "" : "SSH";
                 icon: @image-url("../assets/icons/terminal.svg");
                 has-icon: true;
+                icon-only: root.density < 0.83;
                 icon-size: 12px;
-                btn-height: 22px;
+                btn-height: max(22px, 12px + 10px * Theme.text-scale);
                 pad-x: 7px;
                 clicked => { root.open-terminal(); }
             }
@@ -949,7 +992,18 @@ export component AppWindow inherits Window {
                                 : (self.width >= 1320px ? 4
                                     : (self.width >= 900px ? 3
                                         : (self.width >= 580px ? 2 : 1))))));
-                            property <length> card-row-height: root.card-size == "compact" ? 156px : (root.card-size == "large" ? 256px : 182px);
+                            property <length> dash-inner-width: max(300px, self.width - 10px - 32px);
+                            property <length> card-gap: active-columns >= 5 ? 8px : 10px;
+                            property <length> card-col-width: max(120px, (dash-inner-width - (active-columns - 1) * card-gap) / active-columns);
+                            property <float> card-density: clamp(card-col-width / 270px, 0.76, 1.0);
+                            property <float> card-font-scale: Theme.text-scale * (card-density < 0.96 ? clamp(card-density + 0.04, 0.78, 1.0) : 1.0);
+                            property <length> card-row-height: root.card-size == "compact"
+                                ? max(102px, 26px * card-density + 50px * card-font-scale + max(30px, 36px * card-density) + 4px)
+                                : (root.card-size == "large"
+                                    ? max(210px, 48px * card-density + 128px * card-font-scale + max(44px, 58px * card-density) + 10px)
+                                    : max(152px, 40px * card-density + 82px * card-font-scale + max(36px, 46px * card-density) + 6px));
+                            property <length> filter-ctrl-height: max(30px, 14px + 16px * Theme.text-scale);
+                            property <length> popover-btn-height: max(26px, 12px + 14px * Theme.text-scale);
 
                             // =========================================================
                             // VISTA 1: EQUIPOS (DASHBOARD)
@@ -1040,62 +1094,63 @@ export component AppWindow inherits Window {
                                     }
 
                                     // Barra de búsqueda, filtros y acciones (1 fila o 2 filas según ancho disponible)
-                                    if (views-area.width >= 930px) : HorizontalLayout {
+                                    if (views-area.width >= 960px) : HorizontalLayout {
                                         spacing: 7px;
 
                                         FluentTextInput {
                                             horizontal-stretch: 1;
                                             min-width: 150px;
-                                            input-height: 30px;
+                                            input-height: views-area.filter-ctrl-height;
                                             show-search-icon: true;
+                                            show-clear: true;
                                             focus-token: root.search-focus-token;
                                             placeholder-text: "Buscar equipo, IP o modelo…";
                                             text <=> root.search-query;
                                             edited(t) => { root.search-changed(t); }
+                                            cleared => { root.search-changed(""); }
                                         }
 
                                         FluentSelect {
-                                            width: 142px;
-                                            control-height: 30px;
+                                            width: 152px;
+                                            control-height: views-area.filter-ctrl-height;
                                             prefix: "Grupo";
                                             selected-label: root.selected-group-filter-label;
+                                            active-filter: root.selected-group-filter != "all";
+                                            show-clear: root.selected-group-filter != "all";
                                             popup-open: root.active-picker == "filter_group";
                                             toggled => { root.open-picker("filter_group"); }
+                                            cleared => { root.reset-filters(); }
                                         }
 
                                         FluentSelect {
-                                            width: 134px;
-                                            control-height: 30px;
+                                            width: 144px;
+                                            control-height: views-area.filter-ctrl-height;
                                             prefix: "Estado";
                                             selected-label: root.selected-status-filter-label;
+                                            active-filter: root.selected-status-filter != "all";
+                                            show-clear: root.selected-status-filter != "all";
                                             popup-open: root.active-picker == "filter_status";
                                             toggled => { root.open-picker("filter_status"); }
+                                            cleared => { root.reset-filters(); }
                                         }
 
                                         FluentSelect {
-                                            width: 128px;
-                                            control-height: 30px;
+                                            width: 136px;
+                                            control-height: views-area.filter-ctrl-height;
                                             prefix: "Tipo";
                                             selected-label: root.selected-type-filter-label;
+                                            active-filter: root.selected-type-filter != "all";
+                                            show-clear: root.selected-type-filter != "all";
                                             popup-open: root.active-picker == "filter_type";
                                             toggled => { root.open-picker("filter_type"); }
-                                        }
-
-                                        if (root.search-query != "" || root.selected-group-filter != "all" || root.selected-status-filter != "all" || root.selected-type-filter != "all") : FluentButton {
-                                            label: "Limpiar";
-                                            icon: @image-url("../assets/icons/x.svg");
-                                            has-icon: true;
-                                            icon-size: 12px;
-                                            btn-height: 30px;
-                                            pad-x: 8px;
-                                            clicked => { root.reset-filters(); }
+                                            cleared => { root.reset-filters(); }
                                         }
 
                                         FluentButton {
                                             icon: @image-url("../assets/icons/grid.svg");
                                             has-icon: true;
                                             icon-only: true;
-                                            btn-height: 30px;
+                                            btn-height: views-area.filter-ctrl-height;
                                             active: root.dashboard-view-mode == "cards";
                                             clicked => { root.set-view-mode("cards"); }
                                         }
@@ -1103,7 +1158,7 @@ export component AppWindow inherits Window {
                                             icon: @image-url("../assets/icons/list.svg");
                                             has-icon: true;
                                             icon-only: true;
-                                            btn-height: 30px;
+                                            btn-height: views-area.filter-ctrl-height;
                                             active: root.dashboard-view-mode == "table";
                                             clicked => { root.set-view-mode("table"); }
                                         }
@@ -1111,7 +1166,7 @@ export component AppWindow inherits Window {
                                             label: "Diseño";
                                             icon: @image-url("../assets/icons/sliders.svg");
                                             has-icon: true;
-                                            btn-height: 30px;
+                                            btn-height: views-area.filter-ctrl-height;
                                             pad-x: 9px;
                                             active: root.layout-popover-open;
                                             clicked => { root.layout-popover-open = !root.layout-popover-open; }
@@ -1120,31 +1175,33 @@ export component AppWindow inherits Window {
                                             label: "Grupos";
                                             icon: @image-url("../assets/icons/folder-plus.svg");
                                             has-icon: true;
-                                            btn-height: 30px;
+                                            btn-height: views-area.filter-ctrl-height;
                                             pad-x: 9px;
                                             clicked => { root.open-groups-modal(); }
                                         }
                                     }
 
-                                    if (views-area.width < 930px) : VerticalLayout {
+                                    if (views-area.width < 960px) : VerticalLayout {
                                         spacing: 7px;
                                         HorizontalLayout {
                                             spacing: 7px;
                                             FluentTextInput {
                                                 horizontal-stretch: 1;
                                                 min-width: 120px;
-                                                input-height: 30px;
+                                                input-height: views-area.filter-ctrl-height;
                                                 show-search-icon: true;
+                                                show-clear: true;
                                                 focus-token: root.search-focus-token;
                                                 placeholder-text: "Buscar equipo, IP o modelo…";
                                                 text <=> root.search-query;
                                                 edited(t) => { root.search-changed(t); }
+                                                cleared => { root.search-changed(""); }
                                             }
                                             FluentButton {
                                                 icon: @image-url("../assets/icons/grid.svg");
                                                 has-icon: true;
                                                 icon-only: true;
-                                                btn-height: 30px;
+                                                btn-height: views-area.filter-ctrl-height;
                                                 active: root.dashboard-view-mode == "cards";
                                                 clicked => { root.set-view-mode("cards"); }
                                             }
@@ -1152,7 +1209,7 @@ export component AppWindow inherits Window {
                                                 icon: @image-url("../assets/icons/list.svg");
                                                 has-icon: true;
                                                 icon-only: true;
-                                                btn-height: 30px;
+                                                btn-height: views-area.filter-ctrl-height;
                                                 active: root.dashboard-view-mode == "table";
                                                 clicked => { root.set-view-mode("table"); }
                                             }
@@ -1160,7 +1217,7 @@ export component AppWindow inherits Window {
                                                 label: "Diseño";
                                                 icon: @image-url("../assets/icons/sliders.svg");
                                                 has-icon: true;
-                                                btn-height: 30px;
+                                                btn-height: views-area.filter-ctrl-height;
                                                 pad-x: 9px;
                                                 active: root.layout-popover-open;
                                                 clicked => { root.layout-popover-open = !root.layout-popover-open; }
@@ -1169,7 +1226,7 @@ export component AppWindow inherits Window {
                                                 label: "Grupos";
                                                 icon: @image-url("../assets/icons/folder-plus.svg");
                                                 has-icon: true;
-                                                btn-height: 30px;
+                                                btn-height: views-area.filter-ctrl-height;
                                                 pad-x: 9px;
                                                 clicked => { root.open-groups-modal(); }
                                             }
@@ -1178,36 +1235,36 @@ export component AppWindow inherits Window {
                                             spacing: 7px;
                                             FluentSelect {
                                                 horizontal-stretch: 1;
-                                                control-height: 30px;
+                                                control-height: views-area.filter-ctrl-height;
                                                 prefix: "Grupo";
                                                 selected-label: root.selected-group-filter-label;
+                                                active-filter: root.selected-group-filter != "all";
+                                                show-clear: root.selected-group-filter != "all";
                                                 popup-open: root.active-picker == "filter_group";
                                                 toggled => { root.open-picker("filter_group"); }
+                                                cleared => { root.reset-filters(); }
                                             }
                                             FluentSelect {
                                                 horizontal-stretch: 1;
-                                                control-height: 30px;
+                                                control-height: views-area.filter-ctrl-height;
                                                 prefix: "Estado";
                                                 selected-label: root.selected-status-filter-label;
+                                                active-filter: root.selected-status-filter != "all";
+                                                show-clear: root.selected-status-filter != "all";
                                                 popup-open: root.active-picker == "filter_status";
                                                 toggled => { root.open-picker("filter_status"); }
+                                                cleared => { root.reset-filters(); }
                                             }
                                             FluentSelect {
                                                 horizontal-stretch: 1;
-                                                control-height: 30px;
+                                                control-height: views-area.filter-ctrl-height;
                                                 prefix: "Tipo";
                                                 selected-label: root.selected-type-filter-label;
+                                                active-filter: root.selected-type-filter != "all";
+                                                show-clear: root.selected-type-filter != "all";
                                                 popup-open: root.active-picker == "filter_type";
                                                 toggled => { root.open-picker("filter_type"); }
-                                            }
-                                            if (root.search-query != "" || root.selected-group-filter != "all" || root.selected-status-filter != "all" || root.selected-type-filter != "all") : FluentButton {
-                                                label: "Limpiar";
-                                                icon: @image-url("../assets/icons/x.svg");
-                                                has-icon: true;
-                                                icon-size: 12px;
-                                                btn-height: 30px;
-                                                pad-x: 8px;
-                                                clicked => { root.reset-filters(); }
+                                                cleared => { root.reset-filters(); }
                                             }
                                         }
                                     }
@@ -1276,26 +1333,26 @@ export component AppWindow inherits Window {
                                                 HorizontalLayout {
                                                     spacing: 5px;
                                                     Text { text: "Columnas:"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; font-weight: 600; }
-                                                    FluentButton { label: "Auto"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "auto"; clicked => { root.set-card-columns("auto"); } }
-                                                    FluentButton { label: "2"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "2"; clicked => { root.set-card-columns("2"); } }
-                                                    FluentButton { label: "3"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "3"; clicked => { root.set-card-columns("3"); } }
-                                                    FluentButton { label: "4"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "4"; clicked => { root.set-card-columns("4"); } }
-                                                    FluentButton { label: "5"; btn-height: 26px; pad-x: 8px; active: root.card-columns-opt == "5"; clicked => { root.set-card-columns("5"); } }
+                                                    FluentButton { label: "Auto"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-columns-opt == "auto"; clicked => { root.set-card-columns("auto"); } }
+                                                    FluentButton { label: "2"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-columns-opt == "2"; clicked => { root.set-card-columns("2"); } }
+                                                    FluentButton { label: "3"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-columns-opt == "3"; clicked => { root.set-card-columns("3"); } }
+                                                    FluentButton { label: "4"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-columns-opt == "4"; clicked => { root.set-card-columns("4"); } }
+                                                    FluentButton { label: "5"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-columns-opt == "5"; clicked => { root.set-card-columns("5"); } }
                                                 }
 
                                                 if (views-area.width >= 760px) : HorizontalLayout {
                                                     spacing: 5px;
                                                     Text { text: "Tamaño:"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; font-weight: 600; }
-                                                    FluentButton { label: "Compacta"; btn-height: 26px; pad-x: 8px; active: root.card-size == "compact"; clicked => { root.set-card-size("compact"); } }
-                                                    FluentButton { label: "Estándar"; btn-height: 26px; pad-x: 8px; active: root.card-size == "standard"; clicked => { root.set-card-size("standard"); } }
-                                                    FluentButton { label: "Amplia"; btn-height: 26px; pad-x: 8px; active: root.card-size == "large"; clicked => { root.set-card-size("large"); } }
+                                                    FluentButton { label: "Compacta"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-size == "compact"; clicked => { root.set-card-size("compact"); } }
+                                                    FluentButton { label: "Estándar"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-size == "standard"; clicked => { root.set-card-size("standard"); } }
+                                                    FluentButton { label: "Amplia"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-size == "large"; clicked => { root.set-card-size("large"); } }
                                                 }
                                                 Rectangle { horizontal-stretch: 1; }
                                                 FluentButton {
                                                     icon: @image-url("../assets/icons/x.svg");
                                                     has-icon: true;
                                                     icon-only: true;
-                                                    btn-height: 26px;
+                                                    btn-height: views-area.popover-btn-height;
                                                     clicked => { root.layout-popover-open = false; }
                                                 }
                                             }
@@ -1304,9 +1361,9 @@ export component AppWindow inherits Window {
                                                 alignment: start;
                                                 spacing: 5px;
                                                 Text { text: "Tamaño:"; color: Theme.text-muted; font-size: Theme.fs-xs; vertical-alignment: center; font-weight: 600; }
-                                                FluentButton { label: "Compacta"; btn-height: 26px; pad-x: 8px; active: root.card-size == "compact"; clicked => { root.set-card-size("compact"); } }
-                                                FluentButton { label: "Estándar"; btn-height: 26px; pad-x: 8px; active: root.card-size == "standard"; clicked => { root.set-card-size("standard"); } }
-                                                FluentButton { label: "Amplia"; btn-height: 26px; pad-x: 8px; active: root.card-size == "large"; clicked => { root.set-card-size("large"); } }
+                                                FluentButton { label: "Compacta"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-size == "compact"; clicked => { root.set-card-size("compact"); } }
+                                                FluentButton { label: "Estándar"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-size == "standard"; clicked => { root.set-card-size("standard"); } }
+                                                FluentButton { label: "Amplia"; btn-height: views-area.popover-btn-height; pad-x: 8px; active: root.card-size == "large"; clicked => { root.set-card-size("large"); } }
                                             }
                                         }
                                     }
@@ -1342,22 +1399,26 @@ export component AppWindow inherits Window {
                                         }
                                     }
 
-                                    // MODO TARJETAS (grid dinámico y responsivo sin solapamientos)
+                                    // MODO TARJETAS (cuadrícula exacta por ancho calculado, sin solapamientos ni estiramientos)
                                     if (root.dashboard-view-mode == "cards" && root.devices.length > 0) : VerticalLayout {
                                         spacing: 0px;
                                         for item[idx] in root.devices : Rectangle {
                                             visible: Math.mod(idx, views-area.active-columns) == 0;
-                                            height: Math.mod(idx, views-area.active-columns) == 0 ? (views-area.card-row-height + 10px) : 0px;
+                                            height: Math.mod(idx, views-area.active-columns) == 0 ? (views-area.card-row-height + views-area.card-gap) : 0px;
+                                            clip: true;
 
-                                            if (Math.mod(idx, views-area.active-columns) == 0) : HorizontalLayout {
+                                            if (Math.mod(idx, views-area.active-columns) == 0) : Rectangle {
                                                 x: 0px;
                                                 y: 0px;
                                                 width: parent.width;
                                                 height: views-area.card-row-height;
-                                                spacing: 10px;
 
                                                 DeviceCard {
-                                                    horizontal-stretch: 1;
+                                                    x: 0px;
+                                                    y: 0px;
+                                                    width: views-area.card-col-width;
+                                                    card-height: views-area.card-row-height;
+                                                    density: views-area.card-density;
                                                     item: root.devices[idx];
                                                     size-mode: root.card-size;
                                                     selected: root.inspector.visible && root.inspector.id == root.devices[idx].id;
@@ -1369,7 +1430,11 @@ export component AppWindow inherits Window {
                                                 }
 
                                                 if (views-area.active-columns >= 2 && idx + 1 < root.devices.length) : DeviceCard {
-                                                    horizontal-stretch: 1;
+                                                    x: views-area.card-col-width + views-area.card-gap;
+                                                    y: 0px;
+                                                    width: views-area.card-col-width;
+                                                    card-height: views-area.card-row-height;
+                                                    density: views-area.card-density;
                                                     item: root.devices[idx + 1];
                                                     size-mode: root.card-size;
                                                     selected: root.inspector.visible && root.inspector.id == root.devices[idx + 1].id;
@@ -1379,10 +1444,13 @@ export component AppWindow inherits Window {
                                                     }
                                                     open-terminal => { root.open-terminal-for(root.devices[idx + 1].id); }
                                                 }
-                                                if (views-area.active-columns >= 2 && idx + 1 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
 
                                                 if (views-area.active-columns >= 3 && idx + 2 < root.devices.length) : DeviceCard {
-                                                    horizontal-stretch: 1;
+                                                    x: 2 * (views-area.card-col-width + views-area.card-gap);
+                                                    y: 0px;
+                                                    width: views-area.card-col-width;
+                                                    card-height: views-area.card-row-height;
+                                                    density: views-area.card-density;
                                                     item: root.devices[idx + 2];
                                                     size-mode: root.card-size;
                                                     selected: root.inspector.visible && root.inspector.id == root.devices[idx + 2].id;
@@ -1392,10 +1460,13 @@ export component AppWindow inherits Window {
                                                     }
                                                     open-terminal => { root.open-terminal-for(root.devices[idx + 2].id); }
                                                 }
-                                                if (views-area.active-columns >= 3 && idx + 2 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
 
                                                 if (views-area.active-columns >= 4 && idx + 3 < root.devices.length) : DeviceCard {
-                                                    horizontal-stretch: 1;
+                                                    x: 3 * (views-area.card-col-width + views-area.card-gap);
+                                                    y: 0px;
+                                                    width: views-area.card-col-width;
+                                                    card-height: views-area.card-row-height;
+                                                    density: views-area.card-density;
                                                     item: root.devices[idx + 3];
                                                     size-mode: root.card-size;
                                                     selected: root.inspector.visible && root.inspector.id == root.devices[idx + 3].id;
@@ -1405,10 +1476,13 @@ export component AppWindow inherits Window {
                                                     }
                                                     open-terminal => { root.open-terminal-for(root.devices[idx + 3].id); }
                                                 }
-                                                if (views-area.active-columns >= 4 && idx + 3 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
 
                                                 if (views-area.active-columns >= 5 && idx + 4 < root.devices.length) : DeviceCard {
-                                                    horizontal-stretch: 1;
+                                                    x: 4 * (views-area.card-col-width + views-area.card-gap);
+                                                    y: 0px;
+                                                    width: views-area.card-col-width;
+                                                    card-height: views-area.card-row-height;
+                                                    density: views-area.card-density;
                                                     item: root.devices[idx + 4];
                                                     size-mode: root.card-size;
                                                     selected: root.inspector.visible && root.inspector.id == root.devices[idx + 4].id;
@@ -1418,7 +1492,6 @@ export component AppWindow inherits Window {
                                                     }
                                                     open-terminal => { root.open-terminal-for(root.devices[idx + 4].id); }
                                                 }
-                                                if (views-area.active-columns >= 5 && idx + 4 >= root.devices.length) : Rectangle { horizontal-stretch: 1; }
                                             }
                                         }
                                     }
@@ -1430,7 +1503,7 @@ export component AppWindow inherits Window {
                                             spacing: 0px;
 
                                             Rectangle {
-                                                height: 32px;
+                                                height: max(32px, 14px + 18px * Theme.text-scale);
                                                 background: Theme.surface-alt;
                                                 HorizontalLayout {
                                                     padding-left: 12px;
@@ -1448,7 +1521,7 @@ export component AppWindow inherits Window {
                                             }
 
                                             for item in root.devices : Rectangle {
-                                                height: 40px;
+                                                height: max(40px, 16px + 24px * Theme.text-scale);
                                                 background: row-ta.has-hover ? Theme.surface-hover : transparent;
 
                                                 Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Theme.border; }
