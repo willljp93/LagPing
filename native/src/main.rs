@@ -2115,6 +2115,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     CredentialMode::None => "none",
                 };
                 if let Some(u) = w.upgrade() {
+                    let has_dev_sec = r.secrets.has_device_secret(&d.id)
+                        || backend::has_device_saved_in_windows(&d);
                     u.set_device_modal_edit(true);
                     u.set_form_name(d.name.into());
                     u.set_form_host(d.host.into());
@@ -2139,12 +2141,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     u.set_form_cred_mode(cmode.into());
                     u.set_form_cred_profile_id(cpid.into());
                     u.set_form_cred_profile_label(cplbl.into());
-                    u.set_form_username(d.username.clone().into());
+                    u.set_form_username(d.username.into());
                     u.set_form_password("".into());
                     u.set_form_save_in_windows(d.save_in_windows);
                     u.set_form_ssh_legacy_algos(d.ssh_legacy_algos);
-                    let has_dev_sec = r.secrets.has_device_secret(&d.id)
-                        || backend::has_device_saved_in_windows(&d);
                     u.set_form_has_saved_secret(has_dev_sec);
                     u.set_form_ssh_testing(false);
                     u.set_form_ssh_test_ok(false);
