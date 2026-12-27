@@ -627,6 +627,7 @@ export component AppWindow inherits Window {
     in-out property <string> sidebar-mode: "expanded";
     in-out property <bool> monitoring-active: true;
     in-out property <int> poll-interval-sec: 5;
+    in-out property <int> ssh-poll-interval-sec: 30;
     in-out property <string> accent-preset: "auto";
     in-out property <string> accent-source-label: "Automático";
     in-out property <string> window-material: "mica_soft";
@@ -715,6 +716,13 @@ export component AppWindow inherits Window {
     in-out property <string> form-cred-profile-label: "Sin perfil";
     in-out property <string> form-username: "";
     in-out property <string> form-password: "";
+    in-out property <bool> form-save-in-windows: false;
+    in-out property <bool> form-ssh-legacy-algos: false;
+    in-out property <bool> form-has-saved-secret: false;
+    in-out property <bool> form-ssh-testing: false;
+    in-out property <bool> form-ssh-test-ok: false;
+    in-out property <string> form-ssh-test-msg: "";
+    in-out property <bool> form-detecting-ifaces: false;
     in-out property <bool> form-supports-wan: true;
     in-out property <bool> form-remote-supported: true;
     in-out property <bool> form-interface-supported: true;
@@ -747,6 +755,7 @@ export component AppWindow inherits Window {
     in-out property <string> prof-name: "";
     in-out property <string> prof-username: "";
     in-out property <string> prof-password: "";
+    in-out property <bool> prof-save-in-windows: false;
     in-out property <string> prof-notes: "";
     in-out property <string> prof-error: "";
 
@@ -801,7 +810,14 @@ export component AppWindow inherits Window {
     callback delete-group(string);
     callback save-cred-profile();
     callback delete-cred-profile(string);
+    callback forget-cred-profile(string);
+    callback forget-device-secret();
+    callback test-ssh-connection();
+    callback detect-interfaces();
+    callback trust-host-key(string);
+    callback keep-host-key-block(string);
     callback set-poll-interval(int);
+    callback set-ssh-interval(int);
     callback set-simulation-mode(bool);
     callback set-default-wan-target(string);
     callback save-global-thresholds(string, string);
@@ -2040,7 +2056,7 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                                 Text {
-                                                    text: "Consola de prueba · " + root.term-device-name + " (" + root.term-device-host + ")";
+                                                    text: (root.simulation-mode ? "Consola de prueba · " : "Consola SSH · ") + root.term-device-name + " (" + root.term-device-host + ")";
                                                     color: #a6b4c8;
                                                     font-family: "Consolas";
                                                     font-size: 11px;
@@ -2048,9 +2064,10 @@ export component AppWindow inherits Window {
                                                     horizontal-stretch: 1;
                                                 }
                                                 Text {
-                                                    text: "Modo de prueba";
-                                                    color: #7c8ca3;
+                                                    text: root.simulation-mode ? "Modo de prueba" : "En vivo";
+                                                    color: root.simulation-mode ? #7c8ca3 : #4ade80;
                                                     font-size: 10px;
+                                                    font-weight: 600;
                                                     vertical-alignment: center;
                                                 }
                                             }
@@ -2517,7 +2534,7 @@ export component AppWindow inherits Window {
                                                     horizontal-stretch: 1;
                                                 }
                                                 Text {
-                                                    text: "Las contraseñas no se guardan al cerrar";
+                                                    text: "Guardado opcional en Windows";
                                                     color: Theme.text-subtle;
                                                     font-size: Theme.fs-xs;
                                                     vertical-alignment: center;
@@ -2563,6 +2580,13 @@ export component AppWindow inherits Window {
                                                         vertical-alignment: center;
                                                     }
 
+                                                    if (p.has-secret || p.saved-in-windows) : FluentButton {
+                                                        label: "Olvidar";
+                                                        btn-height: 26px;
+                                                        pad-x: 8px;
+                                                        clicked => { root.forget-cred-profile(p.id); }
+                                                    }
+
                                                     FluentButton {
                                                         icon: @image-url("../assets/icons/pencil.svg");
                                                         has-icon: true;
@@ -2575,6 +2599,7 @@ export component AppWindow inherits Window {
                                                             root.prof-username = p.username;
                                                             root.prof-notes = p.notes;
                                                             root.prof-password = "";
+                                                            root.prof-save-in-windows = p.save-in-windows;
                                                             root.prof-error = "";
                                                         }
                                                     }
@@ -2634,6 +2659,11 @@ export component AppWindow inherits Window {
                                                             placeholder-text: "Notas (opcional)";
                                                             text <=> root.prof-notes;
                                                         }
+                                                        FluentCheckBox {
+                                                            text: "Recordar contraseña en Windows";
+                                                            checked: root.prof-save-in-windows;
+                                                            toggled(v) => { root.prof-save-in-windows = v; }
+                                                        }
                                                         if (root.prof-edit-id != "") : FluentButton {
                                                             label: "Cancelar";
                                                             btn-height: 32px;
@@ -2643,6 +2673,7 @@ export component AppWindow inherits Window {
                                                                 root.prof-username = "";
                                                                 root.prof-notes = "";
                                                                 root.prof-password = "";
+                                                                root.prof-save-in-windows = false;
                                                                 root.prof-error = "";
                                                             }
                                                         }
@@ -2727,6 +2758,22 @@ export component AppWindow inherits Window {
                                                 }
                                             }
 
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                VerticalLayout {
+                                                    spacing: 5px;
+                                                    Text { text: "Intervalo SSH (MikroTik / Ubiquiti)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                                    HorizontalLayout {
+                                                        spacing: 5px;
+                                                        FluentButton { label: "15s"; active: root.ssh-poll-interval-sec == 15; btn-height: 28px; pad-x: 9px; clicked => { root.set-ssh-interval(15); } }
+                                                        FluentButton { label: "30s"; active: root.ssh-poll-interval-sec == 30; btn-height: 28px; pad-x: 9px; clicked => { root.set-ssh-interval(30); } }
+                                                        FluentButton { label: "60s"; active: root.ssh-poll-interval-sec == 60; btn-height: 28px; pad-x: 9px; clicked => { root.set-ssh-interval(60); } }
+                                                        FluentButton { label: "120s"; active: root.ssh-poll-interval-sec == 120; btn-height: 28px; pad-x: 9px; clicked => { root.set-ssh-interval(120); } }
+                                                    }
+                                                }
+                                                Rectangle { horizontal-stretch: 1; }
+                                            }
+
                                             Rectangle { height: 1px; background: Theme.border; }
 
                                             HorizontalLayout {
@@ -2740,7 +2787,7 @@ export component AppWindow inherits Window {
                                                     horizontal-stretch: 1;
                                                     text: root.simulation-mode
                                                         ? "Mostrando datos de ejemplo."
-                                                        : "Pruebas ICMP con respaldo TCP. El enlace externo requiere SSH.";
+                                                        : "Pruebas ICMP con respaldo TCP y SSH real para MikroTik y Ubiquiti.";
                                                     color: Theme.text-subtle;
                                                     font-size: Theme.fs-xs;
                                                     vertical-alignment: center;
@@ -2879,6 +2926,55 @@ export component AppWindow inherits Window {
                                         if (root.inspector.diagnosis != "") : Text { text: "· " + root.inspector.diagnosis; color: Theme.warn; font-size: Theme.fs-xs; font-weight: 600; }
                                         Rectangle { horizontal-stretch: 1; }
                                         Text { text: root.inspector.last-checked-text; color: Theme.text-subtle; font-size: Theme.fs-xs; }
+                                    }
+
+                                    // Alerta de cambio de huella SSH (TOFU)
+                                    if (root.inspector.host-key-mismatch) : Rectangle {
+                                        border-radius: 7px;
+                                        border-width: 1px;
+                                        border-color: Theme.warn;
+                                        background: Theme.warn-soft;
+                                        VerticalLayout {
+                                            padding: 10px;
+                                            spacing: 6px;
+                                            Text {
+                                                text: "La huella SSH de este equipo cambió (" + root.inspector.host-key-alg + ")";
+                                                color: Theme.warn;
+                                                font-size: Theme.fs-xs;
+                                                font-weight: 700;
+                                                wrap: word-wrap;
+                                            }
+                                            Text {
+                                                text: "Anterior: " + root.inspector.host-key-prev;
+                                                color: Theme.text-muted;
+                                                font-family: "Consolas";
+                                                font-size: 10px;
+                                                wrap: word-wrap;
+                                            }
+                                            Text {
+                                                text: "Nueva: " + root.inspector.host-key-new;
+                                                color: Theme.text;
+                                                font-family: "Consolas";
+                                                font-size: 10px;
+                                                wrap: word-wrap;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                FluentButton {
+                                                    horizontal-stretch: 1;
+                                                    label: "Mantener bloqueo";
+                                                    btn-height: 26px;
+                                                    clicked => { root.keep-host-key-block(root.inspector.id); }
+                                                }
+                                                FluentButton {
+                                                    horizontal-stretch: 1;
+                                                    label: "Confiar en nueva huella";
+                                                    primary: true;
+                                                    btn-height: 26px;
+                                                    clicked => { root.trust-host-key(root.inspector.id); }
+                                                }
+                                            }
+                                        }
                                     }
 
                                     // Métricas separadas por dirección (solo muestra tarjeta externa cuando aplica)
@@ -3339,7 +3435,7 @@ export component AppWindow inherits Window {
                                 // Credenciales (ocultas para tipos sin acceso administrativo)
                                 if (root.form-creds-supported) : VerticalLayout {
                                     spacing: 5px;
-                                    Text { text: "Acceso (no se guardan contraseñas)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
+                                    Text { text: "Acceso (guardado opcional en Windows)"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
                                     HorizontalLayout {
                                         spacing: 6px;
                                         FluentButton { horizontal-stretch: 1; label: "Sin acceso"; active: root.form-cred-mode == "none"; btn-height: 28px; clicked => { root.form-cred-mode = "none"; } }
@@ -3353,14 +3449,32 @@ export component AppWindow inherits Window {
                                         toggled => { root.open-picker("form_cred_profile"); }
                                     }
 
-                                    if (root.form-cred-mode == "custom") : HorizontalLayout {
-                                        spacing: 10px;
-                                        FluentTextInput { horizontal-stretch: 1; placeholder-text: "Usuario SSH / API"; text <=> root.form-username; }
-                                        FluentPasswordInput { horizontal-stretch: 1; placeholder-text: "Contraseña (solo sesión)"; text <=> root.form-password; }
+                                    if (root.form-cred-mode == "custom") : VerticalLayout {
+                                        spacing: 6px;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            FluentTextInput { horizontal-stretch: 1; placeholder-text: "Usuario SSH / API"; text <=> root.form-username; }
+                                            FluentPasswordInput { horizontal-stretch: 1; placeholder-text: root.form-has-saved-secret ? "Contraseña guardada (dejar vacía para conservar)" : "Contraseña"; text <=> root.form-password; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            FluentCheckBox {
+                                                text: "Recordar contraseña en Windows";
+                                                checked: root.form-save-in-windows;
+                                                toggled(c) => { root.form-save-in-windows = c; }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            if (root.form-has-saved-secret) : FluentButton {
+                                                label: "Olvidar";
+                                                btn-height: 24px;
+                                                pad-x: 8px;
+                                                clicked => { root.forget-device-secret(); }
+                                            }
+                                        }
                                     }
                                 }
 
-                                // Sección condicional de ping remoto (solo MikroTik y Ubiquiti)
+                                // Opciones y prueba SSH (solo MikroTik y Ubiquiti)
                                 if (root.form-remote-supported) : Rectangle {
                                     border-radius: 7px;
                                     border-width: 1px;
@@ -3371,10 +3485,34 @@ export component AppWindow inherits Window {
                                         padding: 10px;
                                         spacing: 8px;
 
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            FluentCheckBox {
+                                                horizontal-stretch: 1;
+                                                text: "Comprobar Internet desde este equipo";
+                                                checked: root.form-supports-wan;
+                                                toggled(c) => { root.form-supports-wan = c; }
+                                            }
+                                            FluentButton {
+                                                label: root.form-ssh-testing ? "Probando…" : "Probar conexión SSH";
+                                                btn-height: 26px;
+                                                pad-x: 10px;
+                                                clicked => { root.test-ssh-connection(); }
+                                            }
+                                        }
+
                                         FluentCheckBox {
-                                            text: "Comprobar Internet desde este equipo";
-                                            checked: root.form-supports-wan;
-                                            toggled(c) => { root.form-supports-wan = c; }
+                                            text: "Permitir algoritmos SSH antiguos";
+                                            checked: root.form-ssh-legacy-algos;
+                                            toggled(c) => { root.form-ssh-legacy-algos = c; }
+                                        }
+
+                                        if (root.form-ssh-test-msg != "") : Text {
+                                            text: root.form-ssh-test-msg;
+                                            color: root.form-ssh-test-ok ? Theme.ok : Theme.err;
+                                            font-size: Theme.fs-xs;
+                                            font-weight: 600;
+                                            wrap: word-wrap;
                                         }
 
                                         if (root.form-supports-wan) : VerticalLayout {
@@ -3399,13 +3537,23 @@ export component AppWindow inherits Window {
                                             if (root.form-interface-supported) : VerticalLayout {
                                                 spacing: 3px;
                                                 Text { text: "Interfaz de salida"; color: Theme.text-muted; font-size: Theme.fs-xs; font-weight: 600; }
-                                                FluentSelect {
-                                                    selected-label: root.form-outbound-interface-label;
-                                                    popup-open: root.active-picker == "form_outbound_iface";
-                                                    toggled => { root.open-picker("form_outbound_iface"); }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    FluentSelect {
+                                                        horizontal-stretch: 1;
+                                                        selected-label: root.form-outbound-interface-label;
+                                                        popup-open: root.active-picker == "form_outbound_iface";
+                                                        toggled => { root.open-picker("form_outbound_iface"); }
+                                                    }
+                                                    FluentButton {
+                                                        label: root.form-detecting-ifaces ? "Detectando…" : "Detectar interfaces";
+                                                        btn-height: 30px;
+                                                        pad-x: 10px;
+                                                        clicked => { root.detect-interfaces(); }
+                                                    }
                                                 }
                                                 Text {
-                                                    text: "Se usará al activar la conexión SSH en RouterOS.";
+                                                    text: "Se usará al ejecutar el ping remoto por SSH en RouterOS.";
                                                     color: Theme.text-subtle;
                                                     font-size: 10px;
                                                     wrap: word-wrap;

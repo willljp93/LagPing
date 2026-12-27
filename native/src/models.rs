@@ -29,6 +29,10 @@ pub enum ExternalCheckStatus {
     Ok,
     Degraded,
     Failed,
+    AuthError,
+    HostKeyChanged,
+    MissingSecret,
+    SshTimeout,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -179,7 +183,7 @@ pub enum TerminalLineKind {
     Info,
 }
 
-/// Solo metadatos seguros; la contraseña vive únicamente en memoria de sesión.
+/// Solo metadatos seguros; la contraseña vive en sesión o en el Administrador de credenciales de Windows.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CredentialProfile {
@@ -187,6 +191,8 @@ pub struct CredentialProfile {
     pub name: String,
     pub username: String,
     pub notes: String,
+    #[serde(default)]
+    pub save_in_windows: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -261,6 +267,12 @@ pub struct NetworkDevice {
     pub wan_interface_label: String,
     #[serde(default = "default_true")]
     pub local_check_enabled: bool,
+    #[serde(default)]
+    pub save_in_windows: bool,
+    #[serde(default)]
+    pub ssh_legacy_algos: bool,
+    #[serde(default)]
+    pub detected_interfaces: Vec<String>,
     pub warn_local_ms: f64,
     pub warn_internet_ms: f64,
     pub model: String,
@@ -311,12 +323,18 @@ pub struct AppSettings {
     pub text_size: TextSizeOption,
     pub high_contrast: bool,
     pub poll_interval_sec: u32,
+    #[serde(default = "default_ssh_poll_interval_sec")]
+    pub ssh_poll_interval_sec: u32,
     pub default_internet_target: String,
     pub global_warn_local_ms: f64,
     pub global_warn_internet_ms: f64,
     pub monitoring_active: bool,
     #[serde(default)]
     pub simulation_mode: bool,
+}
+
+fn default_ssh_poll_interval_sec() -> u32 {
+    30
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -373,8 +391,10 @@ pub struct DeviceFormInput {
     pub username: String,
     pub credential_mode: CredentialMode,
     pub credential_profile_id: Option<String>,
-    /// Solo memoria de sesión; nunca se serializa ni escribe en disco.
+    /// Solo memoria de sesión o guardado seguro opcional en Windows; nunca se serializa en JSON.
     pub session_password: Option<String>,
+    pub save_in_windows: bool,
+    pub ssh_legacy_algos: bool,
     pub internet_target: String,
     pub supports_internet_ping: bool,
     pub outbound_interface: String,
@@ -493,4 +513,123 @@ pub struct ProbeResult {
     pub resolved_ip: Option<String>,
     pub dns_error: Option<String>,
     pub ts: i64,
+}
+
+// -----------------------------------------------------------------------------
+// Tipos SSH real (TOFU, métricas remotas, interfaces, consola y pruebas)
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KnownHostEntry {
+    pub algorithm: String,
+    pub fingerprint: String,
+    pub first_seen_ts: i64,
+    pub last_seen_ts: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct HostKeyMismatch {
+    pub host: String,
+    pub port: u16,
+    pub algorithm: String,
+    pub previous_fingerprint: String,
+    pub new_fingerprint: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SshCredentials {
+    pub username: String,
+    pub password: String,
+    pub legacy_algos: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SshMetricsResult {
+    pub device_id: String,
+    pub internet_ms: Option<f64>,
+    pub external_packet_loss_pct: Option<f64>,
+    pub external_status: ExternalCheckStatus,
+    pub cpu_pct: Option<i32>,
+    pub uptime_text: Option<String>,
+    pub model: Option<String>,
+    pub firmware: Option<String>,
+    pub error_detail: Option<String>,
+    pub host_key_mismatch: Option<HostKeyMismatch>,
+    pub ts: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct SshTestResult {
+    pub ok: bool,
+    pub message: String,
+    pub model: Option<String>,
+    pub firmware: Option<String>,
+    pub interfaces: Vec<String>,
+    pub host_key_mismatch: Option<HostKeyMismatch>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SshInterfacesResult {
+    pub device_id: String,
+    pub interfaces: Vec<String>,
+    pub error: Option<String>,
+    pub host_key_mismatch: Option<HostKeyMismatch>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SshExecResult {
+    pub device_id: String,
+    pub command: String,
+    pub ok: bool,
+    pub output: String,
+    pub host_key_mismatch: Option<HostKeyMismatch>,
+}
+
+#[derive(Debug, Clone)]
+pub enum SshTask {
+    PollDevice {
+        device_id: String,
+        device_type: DeviceType,
+        host: String,
+        port: u16,
+        creds: SshCredentials,
+        internet_target: String,
+        outbound_interface: String,
+        run_external_ping: bool,
+        ts: i64,
+    },
+    TestConnection {
+        device_type: DeviceType,
+        host: String,
+        port: u16,
+        creds: SshCredentials,
+    },
+    DetectInterfaces {
+        device_id: String,
+        host: String,
+        port: u16,
+        creds: SshCredentials,
+    },
+    ExecCommand {
+        device_id: String,
+        host: String,
+        port: u16,
+        creds: SshCredentials,
+        command: String,
+    },
+    TrustHostKey {
+        host: String,
+        port: u16,
+        algorithm: String,
+        fingerprint: String,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum SshReply {
+    Metrics(SshMetricsResult),
+    Test(SshTestResult),
+    Interfaces(SshInterfacesResult),
+    Exec(SshExecResult),
 }

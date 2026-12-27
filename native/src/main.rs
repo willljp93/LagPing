@@ -4,9 +4,11 @@ mod backend;
 mod models;
 mod net_probe;
 mod snapshot;
+mod ssh_client;
 mod win_platform;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -18,8 +20,9 @@ use slint::{CloseRequestResponse, Color, ModelRc, SharedString, Timer, TimerMode
 use models::{
     AccentPresetId, AppState, CardColumnsOption, CardSizeOption, CredentialMode,
     DashboardViewMode, DeviceFilter, DeviceFormInput, DeviceStatus, DeviceType, EventSeverity,
-    FaultMode, NavSection, ProbeResult, ProbeTarget, ProtocolType, SidebarMode, TerminalLine,
-    TerminalLineKind, TextSizeOption, ThemeMode, ToastMessage, WindowMaterial,
+    ExternalCheckStatus, FaultMode, HostKeyMismatch, NavSection, ProbeResult, ProbeTarget,
+    ProtocolType, SidebarMode, SshCredentials, SshReply, SshTask, TerminalLine, TerminalLineKind,
+    TextSizeOption, ThemeMode, ToastMessage, WindowMaterial,
 };
 
 slint::include_modules!();
@@ -41,8 +44,11 @@ pub struct AppRuntime {
     pub system_accent_rgb: Option<(u8, u8, u8)>,
     pub native_backdrop_active: bool,
     pub last_poll_ms: i64,
+    pub last_ssh_poll_ms: i64,
     pub poll_rx: Option<Receiver<Vec<ProbeResult>>>,
     pub poll_manual_pending: bool,
+    pub ssh_worker: Option<ssh_client::SshWorker>,
+    pub host_key_mismatches: HashMap<String, HostKeyMismatch>,
 }
 
 impl AppRuntime {
@@ -77,8 +83,11 @@ impl AppRuntime {
             system_accent_rgb: None,
             native_backdrop_active: false,
             last_poll_ms: backend::now_ms(),
+            last_ssh_poll_ms: 0,
             poll_rx: None,
             poll_manual_pending: false,
+            ssh_worker: None,
+            host_key_mismatches: HashMap::new(),
         }
     }
 
@@ -451,12 +460,19 @@ fn build_picker_options(
                 opt("WAN1", "WAN1"),
                 opt("WAN2", "WAN2"),
             ];
+            let mut seen = vec!["default".to_string(), "WAN1".to_string(), "WAN2".to_string()];
+            if let Some(edit_id) = &rt.editing_device_id {
+                if let Some(dev) = rt.state.devices.iter().find(|d| &d.id == edit_id) {
+                    for iface in &dev.detected_interfaces {
+                        if !seen.iter().any(|x| x == iface) {
+                            seen.push(iface.clone());
+                            items.push(opt(iface, iface));
+                        }
+                    }
+                }
+            }
             let trimmed = form_outbound_iface.trim();
-            if !trimmed.is_empty()
-                && trimmed != "default"
-                && trimmed != "WAN1"
-                && trimmed != "WAN2"
-            {
+            if !trimmed.is_empty() && !seen.iter().any(|x| x == trimmed) {
                 items.push(opt(trimmed, trimmed));
             }
             ("Interfaz de salida", trimmed.to_string(), items)
@@ -505,6 +521,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
     ui.set_monitoring_active(settings.monitoring_active);
     ui.set_simulation_mode(settings.simulation_mode);
     ui.set_poll_interval_sec(settings.poll_interval_sec as i32);
+    ui.set_ssh_poll_interval_sec(settings.ssh_poll_interval_sec as i32);
     ui.set_accent_preset(SharedString::from(accent_key(settings.accent_preset)));
     ui.set_window_material(SharedString::from(material_key(settings.window_material)));
     ui.set_text_size(SharedString::from(text_size_key(settings.text_size)));
@@ -734,18 +751,23 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 .filter(|d| d.credential_profile_id.as_deref() == Some(p.id.as_str()))
                 .count();
             let has_sec = rt.secrets.has_profile_secret(&p.id);
+            let saved_win = backend::has_profile_saved_in_windows(p);
             CredProfileItem {
                 id: SharedString::from(p.id.as_str()),
                 name: SharedString::from(p.name.as_str()),
                 username: SharedString::from(p.username.as_str()),
                 notes: SharedString::from(p.notes.as_str()),
                 used_by_text: SharedString::from(format!("{} equipos asignados", count)),
-                status_text: SharedString::from(if has_sec {
+                status_text: SharedString::from(if saved_win {
+                    "Guardada en Windows"
+                } else if has_sec {
                     "Clave en sesión"
                 } else {
                     "Sin contraseña"
                 }),
                 has_secret: has_sec,
+                save_in_windows: p.save_in_windows,
+                saved_in_windows: saved_win,
             }
         })
         .collect();
@@ -1075,7 +1097,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                         && ext_active
                         && d.metrics.internet_ms.is_none()
                     {
-                        "Requiere SSH".to_string()
+                        backend::external_status_label(d.metrics.external_status).to_string()
                     } else if ext_active {
                         format!(
                             "{} / {} / {}",
@@ -1092,6 +1114,25 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 notes_text: SharedString::from(d.notes.as_str()),
                 credential_text: SharedString::from(cred_txt),
                 has_secret: cred.has_password_in_session,
+                host_key_mismatch: rt.host_key_mismatches.contains_key(&d.id),
+                host_key_prev: SharedString::from(
+                    rt.host_key_mismatches
+                        .get(&d.id)
+                        .map(|m| m.previous_fingerprint.as_str())
+                        .unwrap_or(""),
+                ),
+                host_key_new: SharedString::from(
+                    rt.host_key_mismatches
+                        .get(&d.id)
+                        .map(|m| m.new_fingerprint.as_str())
+                        .unwrap_or(""),
+                ),
+                host_key_alg: SharedString::from(
+                    rt.host_key_mismatches
+                        .get(&d.id)
+                        .map(|m| m.algorithm.as_str())
+                        .unwrap_or(""),
+                ),
                 fault_mode: SharedString::from(fault_key(d.fault_mode)),
                 paused: d.paused,
                 chart_local_path: SharedString::from(backend::build_line_path_commands(
@@ -1174,6 +1215,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut initial_rt = AppRuntime::new(backend::load_state());
     initial_rt.system_accent_rgb = win_platform::read_windows_accent_rgb();
     initial_rt.native_backdrop_active = false;
+    initial_rt.ssh_worker = Some(ssh_client::SshWorker::start());
 
     let rt = Rc::new(RefCell::new(initial_rt));
     sync_ui_from_state(&ui, &rt.borrow());
@@ -1949,6 +1991,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut secrets = std::mem::take(&mut r.secrets);
             backend::delete_device(&mut r.state, &mut secrets, id.as_str());
             r.secrets = secrets;
+            r.host_key_mismatches.remove(id.as_str());
             if r.selected_device_id.as_deref() == Some(id.as_str()) {
                 r.selected_device_id = None;
             }
@@ -2013,6 +2056,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 u.set_form_cred_profile_label(def_prof.1.into());
                 u.set_form_username("".into());
                 u.set_form_password("".into());
+                u.set_form_save_in_windows(false);
+                u.set_form_ssh_legacy_algos(false);
+                u.set_form_has_saved_secret(false);
+                u.set_form_ssh_testing(false);
+                u.set_form_ssh_test_ok(false);
+                u.set_form_ssh_test_msg("".into());
+                u.set_form_detecting_ifaces(false);
                 u.set_form_supports_wan(true);
                 u.set_form_outbound_interface("default".into());
                 u.set_form_outbound_interface_label("Ruta predeterminada".into());
@@ -2089,8 +2139,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     u.set_form_cred_mode(cmode.into());
                     u.set_form_cred_profile_id(cpid.into());
                     u.set_form_cred_profile_label(cplbl.into());
-                    u.set_form_username(d.username.into());
+                    u.set_form_username(d.username.clone().into());
                     u.set_form_password("".into());
+                    u.set_form_save_in_windows(d.save_in_windows);
+                    u.set_form_ssh_legacy_algos(d.ssh_legacy_algos);
+                    let has_dev_sec = r.secrets.has_device_secret(&d.id)
+                        || backend::has_device_saved_in_windows(&d);
+                    u.set_form_has_saved_secret(has_dev_sec);
+                    u.set_form_ssh_testing(false);
+                    u.set_form_ssh_test_ok(false);
+                    u.set_form_ssh_test_msg("".into());
+                    u.set_form_detecting_ifaces(false);
                     u.set_form_supports_wan(d.supports_internet_ping);
                     u.set_form_outbound_interface(d.outbound_interface.clone().into());
                     u.set_form_outbound_interface_label(SharedString::from(
@@ -2179,6 +2238,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 } else {
                     Some(pwd_raw)
                 },
+                save_in_windows: u.get_form_save_in_windows(),
+                ssh_legacy_algos: u.get_form_ssh_legacy_algos(),
                 internet_target: wan_target,
                 supports_internet_ping: u.get_form_supports_wan(),
                 outbound_interface: u.get_form_outbound_interface().to_string(),
@@ -2327,6 +2388,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let user = u.get_prof_username().to_string();
             let pwd = u.get_prof_password().to_string();
             let notes = u.get_prof_notes().to_string();
+            let save_win = u.get_prof_save_in_windows();
             let pwd_opt = if pwd.is_empty() {
                 None
             } else {
@@ -2334,8 +2396,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             let mut secrets = std::mem::take(&mut r.secrets);
             let res = if edit_id.is_empty() {
-                backend::add_credential_profile(&mut r.state, &mut secrets, &name, &user, &notes, pwd_opt)
-                    .map(|_| ())
+                backend::add_credential_profile(
+                    &mut r.state,
+                    &mut secrets,
+                    &name,
+                    &user,
+                    &notes,
+                    pwd_opt,
+                    save_win,
+                )
+                .map(|_| ())
             } else {
                 backend::update_credential_profile(
                     &mut r.state,
@@ -2345,6 +2415,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &user,
                     &notes,
                     pwd_opt,
+                    save_win,
                 )
             };
             r.secrets = secrets;
@@ -2354,6 +2425,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     u.set_prof_name("".into());
                     u.set_prof_username("".into());
                     u.set_prof_password("".into());
+                    u.set_prof_save_in_windows(false);
                     u.set_prof_notes("".into());
                     u.set_prof_error("".into());
                     r.push_toast(
@@ -2363,7 +2435,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         } else {
                             "Perfil actualizado".into()
                         },
-                        "Las contraseñas no se guardan al cerrar.".into(),
+                        if save_win {
+                            "Contraseña guardada en Windows.".into()
+                        } else {
+                            "Contraseña solo en esta sesión.".into()
+                        },
                     );
                     backend::save_state(&r.state);
                     sync_ui_from_state(&u, &r);
@@ -2392,6 +2468,171 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if u.get_prof_edit_id().as_str() == pid.as_str() {
                     u.set_prof_edit_id("".into());
                 }
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_forget_cred_profile(move |pid| {
+            let mut r = rt.borrow_mut();
+            let mut secrets = std::mem::take(&mut r.secrets);
+            backend::forget_profile_secret(&mut r.state, &mut secrets, pid.as_str());
+            r.secrets = secrets;
+            r.push_toast(
+                EventSeverity::Info,
+                "Contraseña olvidada".into(),
+                "Se eliminó de la sesión y de Windows.".into(),
+            );
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_forget_device_secret(move || {
+            let mut r = rt.borrow_mut();
+            if let Some(edit_id) = r.editing_device_id.clone() {
+                let mut secrets = std::mem::take(&mut r.secrets);
+                backend::forget_device_secret(&mut r.state, &mut secrets, &edit_id);
+                r.secrets = secrets;
+                backend::save_state(&r.state);
+                if let Some(u) = w.upgrade() {
+                    u.set_form_password("".into());
+                    u.set_form_save_in_windows(false);
+                    u.set_form_has_saved_secret(false);
+                    u.set_form_ssh_test_ok(true);
+                    u.set_form_ssh_test_msg("Contraseña eliminada.".into());
+                    sync_ui_from_state(&u, &r);
+                }
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_test_ssh_connection(move || {
+            let Some(u) = w.upgrade() else { return };
+            let r = rt.borrow();
+            match resolve_form_ssh_target(&u, &r) {
+                Ok((dt, host, port, creds)) => {
+                    if let Some(worker) = r.ssh_worker.as_ref() {
+                        u.set_form_ssh_testing(true);
+                        u.set_form_ssh_test_ok(false);
+                        u.set_form_ssh_test_msg("Conectando por SSH…".into());
+                        worker.submit(SshTask::TestConnection {
+                            device_type: dt,
+                            host,
+                            port,
+                            creds,
+                        });
+                    } else {
+                        u.set_form_ssh_test_ok(false);
+                        u.set_form_ssh_test_msg("Motor SSH no disponible.".into());
+                    }
+                }
+                Err(msg) => {
+                    u.set_form_ssh_test_ok(false);
+                    u.set_form_ssh_test_msg(SharedString::from(msg));
+                }
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_detect_interfaces(move || {
+            let Some(u) = w.upgrade() else { return };
+            let r = rt.borrow();
+            let Some(edit_id) = r.editing_device_id.clone() else {
+                u.set_form_ssh_test_ok(false);
+                u.set_form_ssh_test_msg("Guarda el equipo antes de detectar interfaces.".into());
+                return;
+            };
+            match resolve_form_ssh_target(&u, &r) {
+                Ok((_dt, host, port, creds)) => {
+                    if let Some(worker) = r.ssh_worker.as_ref() {
+                        u.set_form_detecting_ifaces(true);
+                        u.set_form_ssh_test_ok(false);
+                        u.set_form_ssh_test_msg("Leyendo interfaces…".into());
+                        worker.submit(SshTask::DetectInterfaces {
+                            device_id: edit_id,
+                            host,
+                            port,
+                            creds,
+                        });
+                    }
+                }
+                Err(msg) => {
+                    u.set_form_ssh_test_ok(false);
+                    u.set_form_ssh_test_msg(SharedString::from(msg));
+                }
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_trust_host_key(move |dev_id| {
+            let mut r = rt.borrow_mut();
+            if let Some(mm) = r.host_key_mismatches.remove(dev_id.as_str()) {
+                if let Some(worker) = r.ssh_worker.as_ref() {
+                    worker.submit(SshTask::TrustHostKey {
+                        host: mm.host,
+                        port: mm.port,
+                        algorithm: mm.algorithm,
+                        fingerprint: mm.new_fingerprint,
+                    });
+                }
+                if let Some(dev) = r.state.devices.iter_mut().find(|d| d.id == dev_id.as_str()) {
+                    dev.metrics.external_status = ExternalCheckStatus::PendingSsh;
+                }
+                r.push_toast(
+                    EventSeverity::Info,
+                    "Nueva huella aceptada".into(),
+                    "Reconectando por SSH…".into(),
+                );
+                if !r.state.settings.simulation_mode {
+                    start_real_ssh_poll_wave(&mut r, Some(dev_id.as_str()));
+                }
+                backend::save_state(&r.state);
+                if let Some(u) = w.upgrade() {
+                    sync_ui_from_state(&u, &r);
+                }
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_keep_host_key_block(move |_dev_id| {
+            let mut r = rt.borrow_mut();
+            r.push_toast(
+                EventSeverity::Warning,
+                "Conexión SSH bloqueada".into(),
+                "Se mantuvo el bloqueo hasta verificar la huella del equipo.".into(),
+            );
+            if let Some(u) = w.upgrade() {
+                sync_ui_from_state(&u, &r);
+            }
+        });
+    }
+    {
+        let rt = rt.clone();
+        let w = weak_ui.clone();
+        ui.on_set_ssh_interval(move |sec| {
+            let mut r = rt.borrow_mut();
+            let clean = match sec {
+                15 | 30 | 60 | 120 => sec as u32,
+                _ => 30,
+            };
+            r.state.settings.ssh_poll_interval_sec = clean;
+            backend::save_state(&r.state);
+            if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
         });
@@ -2458,8 +2699,62 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         text: format!("{} {}", prompt, trimmed),
                         ts: backend::now_ms(),
                     });
-                    let mut out = backend::execute_terminal_command(&dev, &trimmed);
-                    r.terminal_lines.append(&mut out);
+                    if r.state.settings.simulation_mode || trimmed.eq_ignore_ascii_case("help") {
+                        let mut out = backend::execute_terminal_command(&dev, &trimmed);
+                        r.terminal_lines.append(&mut out);
+                    } else if !backend::element_capabilities(dev.device_type).supports_ssh_terminal {
+                        r.terminal_lines.push(TerminalLine {
+                            id: format!("err-{}", backend::now_ms()),
+                            kind: TerminalLineKind::Error,
+                            text: "Este tipo de equipo no admite consola SSH.".to_string(),
+                            ts: backend::now_ms(),
+                        });
+                    } else if r.host_key_mismatches.contains_key(&dev.id) {
+                        r.terminal_lines.push(TerminalLine {
+                            id: format!("err-{}", backend::now_ms()),
+                            kind: TerminalLineKind::Error,
+                            text: "Conexión bloqueada: la huella SSH del equipo cambió.".to_string(),
+                            ts: backend::now_ms(),
+                        });
+                    } else {
+                        match backend::resolve_ssh_credentials(
+                            &dev,
+                            &r.state.credential_profiles,
+                            &r.secrets,
+                        ) {
+                            Ok(creds) => {
+                                if let Some(worker) = r.ssh_worker.as_ref() {
+                                    let port = if dev.port > 0 { dev.port } else { 22 };
+                                    worker.submit(SshTask::ExecCommand {
+                                        device_id: dev.id.clone(),
+                                        host: dev.host.clone(),
+                                        port,
+                                        creds,
+                                        command: trimmed,
+                                    });
+                                } else {
+                                    r.terminal_lines.push(TerminalLine {
+                                        id: format!("err-{}", backend::now_ms()),
+                                        kind: TerminalLineKind::Error,
+                                        text: "Motor SSH no disponible.".to_string(),
+                                        ts: backend::now_ms(),
+                                    });
+                                }
+                            }
+                            Err(_) => {
+                                r.terminal_lines.push(TerminalLine {
+                                    id: format!("err-{}", backend::now_ms()),
+                                    kind: TerminalLineKind::Error,
+                                    text: "Falta usuario o contraseña para conectar por SSH.".to_string(),
+                                    ts: backend::now_ms(),
+                                });
+                            }
+                        }
+                    }
+                    if r.terminal_lines.len() > 220 {
+                        let overflow = r.terminal_lines.len() - 220;
+                        r.terminal_lines.drain(0..overflow);
+                    }
                 }
             }
             if let Some(u) = w.upgrade() {
@@ -2629,13 +2924,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 backend::clear_metrics_for_real_mode(&mut r.state);
                 let dispatched = start_real_poll_wave(&mut r, None, false);
+                let ssh_dispatched = start_real_ssh_poll_wave(&mut r, None);
                 r.push_toast(
                     EventSeverity::Info,
                     "Monitoreo en vivo activo".into(),
                     if dispatched > 0 {
-                        format!("Probando {} equipos…", dispatched)
+                        if ssh_dispatched > 0 {
+                            format!("Probando {} equipos ({} por SSH)…", dispatched, ssh_dispatched)
+                        } else {
+                            format!("Probando {} equipos…", dispatched)
+                        }
                     } else {
-                        "El enlace externo requiere SSH.".into()
+                        "Sin equipos activos para probar.".into()
                     },
                 );
             }
@@ -2686,10 +2986,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let now = backend::now_ms();
             let interval_ms = (r.state.settings.poll_interval_sec.max(2) as i64) * 1000;
-            if now - r.last_poll_ms < interval_ms {
-                return;
-            }
             if r.state.settings.simulation_mode {
+                if now - r.last_poll_ms < interval_ms {
+                    return;
+                }
                 r.last_poll_ms = now;
                 let mut rng = backend::Rng::new(now as u64 ^ 0x1337);
                 let evs = backend::run_poll_cycle(&mut r.state, None, &mut rng);
@@ -2704,8 +3004,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     sync_ui_from_state(&u, &r);
                 }
                 refresh_tray(&r);
-            } else if r.poll_rx.is_none() {
-                start_real_poll_wave(&mut r, None, false);
+            } else {
+                if now - r.last_poll_ms >= interval_ms && r.poll_rx.is_none() {
+                    start_real_poll_wave(&mut r, None, false);
+                }
+                let ssh_iv_ms = (r.state.settings.ssh_poll_interval_sec.max(15) as i64) * 1000;
+                if now - r.last_ssh_poll_ms >= ssh_iv_ms {
+                    start_real_ssh_poll_wave(&mut r, None);
+                }
             }
         });
     }
@@ -2753,6 +3059,113 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         r.poll_manual_pending = false;
                     }
                     Err(TryRecvError::Empty) => {}
+                }
+            }
+
+            // Drenar respuestas del hilo SSH en segundo plano
+            let ssh_replies: Vec<SshReply> = if let Some(worker) = r.ssh_worker.as_ref() {
+                let mut buf = Vec::new();
+                while let Some(rep) = worker.try_recv() {
+                    buf.push(rep);
+                }
+                buf
+            } else {
+                Vec::new()
+            };
+            for rep in ssh_replies {
+                match rep {
+                    SshReply::Metrics(res) => {
+                        if let Some(mm) = res.host_key_mismatch.clone() {
+                            r.host_key_mismatches.insert(res.device_id.clone(), mm);
+                        } else if matches!(
+                            res.external_status,
+                            ExternalCheckStatus::Ok | ExternalCheckStatus::Degraded
+                        ) {
+                            r.host_key_mismatches.remove(&res.device_id);
+                        }
+                        let evs = backend::apply_ssh_metrics_result(&mut r.state, &res);
+                        if let Some(first) = evs.first() {
+                            r.push_toast(
+                                first.severity,
+                                format!("{}: {}", first.device_name, first.title),
+                                first.detail.clone(),
+                            );
+                        }
+                        if !evs.is_empty() || res.model.is_some() || res.firmware.is_some() {
+                            backend::save_state(&r.state);
+                        }
+                        dirty = true;
+                        refresh_needed = true;
+                    }
+                    SshReply::Test(res) => {
+                        if let Some(u) = w.upgrade() {
+                            u.set_form_ssh_testing(false);
+                            u.set_form_ssh_test_ok(res.ok);
+                            u.set_form_ssh_test_msg(SharedString::from(res.message));
+                        }
+                        if let Some(edit_id) = r.editing_device_id.clone() {
+                            if let Some(mm) = res.host_key_mismatch {
+                                r.host_key_mismatches.insert(edit_id.clone(), mm);
+                            } else if res.ok {
+                                r.host_key_mismatches.remove(&edit_id);
+                                if !res.interfaces.is_empty() {
+                                    backend::apply_ssh_interfaces(&mut r.state, &edit_id, &res.interfaces);
+                                }
+                                if let Some(dev) = r.state.devices.iter_mut().find(|d| d.id == edit_id) {
+                                    if let Some(m) = res.model {
+                                        dev.model = m;
+                                    }
+                                    if let Some(f) = res.firmware {
+                                        dev.firmware = f;
+                                    }
+                                }
+                                backend::save_state(&r.state);
+                            }
+                        }
+                        dirty = true;
+                    }
+                    SshReply::Interfaces(res) => {
+                        if let Some(u) = w.upgrade() {
+                            u.set_form_detecting_ifaces(false);
+                            if let Some(err) = res.error {
+                                u.set_form_ssh_test_ok(false);
+                                u.set_form_ssh_test_msg(SharedString::from(err));
+                            } else {
+                                let count = res.interfaces.len();
+                                backend::apply_ssh_interfaces(&mut r.state, &res.device_id, &res.interfaces);
+                                backend::save_state(&r.state);
+                                u.set_form_ssh_test_ok(true);
+                                u.set_form_ssh_test_msg(SharedString::from(format!(
+                                    "Se detectaron {} interfaces.",
+                                    count
+                                )));
+                            }
+                        }
+                        if let Some(mm) = res.host_key_mismatch {
+                            r.host_key_mismatches.insert(res.device_id, mm);
+                        }
+                        dirty = true;
+                    }
+                    SshReply::Exec(res) => {
+                        if let Some(mm) = res.host_key_mismatch {
+                            r.host_key_mismatches.insert(res.device_id, mm);
+                        }
+                        r.terminal_lines.push(TerminalLine {
+                            id: format!("ssh-out-{}", backend::now_ms()),
+                            kind: if res.ok {
+                                TerminalLineKind::Output
+                            } else {
+                                TerminalLineKind::Error
+                            },
+                            text: res.output,
+                            ts: backend::now_ms(),
+                        });
+                        if r.terminal_lines.len() > 220 {
+                            let overflow = r.terminal_lines.len() - 220;
+                            r.terminal_lines.drain(0..overflow);
+                        }
+                        dirty = true;
+                    }
                 }
             }
 
@@ -2931,12 +3344,158 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut r = rt.borrow_mut();
         if r.state.settings.monitoring_active && !r.state.settings.simulation_mode {
             start_real_poll_wave(&mut r, None, false);
+            start_real_ssh_poll_wave(&mut r, None);
         }
     }
 
     // Bucle nativo de Slint: permanece vivo mientras el icono de la bandeja esté activo
     slint::run_event_loop_until_quit()?;
     Ok(())
+}
+
+fn resolve_form_ssh_target(
+    u: &AppWindow,
+    r: &AppRuntime,
+) -> Result<(DeviceType, String, u16, SshCredentials), String> {
+    let host = u.get_form_host().trim().to_string();
+    if host.is_empty() {
+        return Err("Escribe la dirección IP o dominio primero.".to_string());
+    }
+    let dt = parse_device_type(u.get_form_type_id().as_str());
+    let port_raw = u.get_form_port().trim().parse::<u16>().unwrap_or(0);
+    let port = if port_raw > 0 { port_raw } else { 22 };
+    let legacy_algos = u.get_form_ssh_legacy_algos();
+    let cmode = u.get_form_cred_mode().to_string();
+    let (username, password) = match cmode.as_str() {
+        "shared" => {
+            let pid = u.get_form_cred_profile_id().to_string();
+            let prof = r
+                .state
+                .credential_profiles
+                .iter()
+                .find(|p| p.id == pid)
+                .ok_or_else(|| "Selecciona un perfil de acceso.".to_string())?;
+            let pwd = r
+                .secrets
+                .get_profile_secret(&pid)
+                .or_else(|| {
+                    if prof.save_in_windows {
+                        win_platform::load_credential_windows(&win_platform::profile_cred_target(
+                            &pid,
+                        ))
+                    } else {
+                        None
+                    }
+                })
+                .ok_or_else(|| "Falta la contraseña del perfil seleccionado.".to_string())?;
+            (prof.username.clone(), pwd)
+        }
+        "custom" => {
+            let user = u.get_form_username().trim().to_string();
+            if user.is_empty() {
+                return Err("Escribe el usuario SSH.".to_string());
+            }
+            let typed = u.get_form_password().to_string();
+            let pwd = if !typed.is_empty() {
+                typed
+            } else if let Some(edit_id) = r.editing_device_id.as_deref() {
+                let save_win = r
+                    .state
+                    .devices
+                    .iter()
+                    .find(|d| d.id == edit_id)
+                    .map(|d| d.save_in_windows)
+                    .unwrap_or(false);
+                r.secrets
+                    .get_device_secret(edit_id)
+                    .or_else(|| {
+                        if save_win {
+                            win_platform::load_credential_windows(
+                                &win_platform::device_cred_target(edit_id),
+                            )
+                        } else {
+                            None
+                        }
+                    })
+                    .ok_or_else(|| "Escribe la contraseña SSH.".to_string())?
+            } else {
+                return Err("Escribe la contraseña SSH.".to_string());
+            };
+            (user, pwd)
+        }
+        _ => return Err("Elige un perfil o credenciales propias.".to_string()),
+    };
+    Ok((
+        dt,
+        host,
+        port,
+        SshCredentials {
+            username,
+            password,
+            legacy_algos,
+        },
+    ))
+}
+
+fn start_real_ssh_poll_wave(rt: &mut AppRuntime, only_device_id: Option<&str>) -> usize {
+    let Some(worker) = rt.ssh_worker.as_ref() else {
+        return 0;
+    };
+    let now = backend::now_ms();
+    if only_device_id.is_none() {
+        rt.last_ssh_poll_ms = now;
+    }
+    let mut dispatched = 0usize;
+    let mut missing_ids = Vec::new();
+    let mut tasks = Vec::new();
+    for d in &rt.state.devices {
+        if d.paused {
+            continue;
+        }
+        if let Some(target_id) = only_device_id {
+            if d.id != target_id {
+                continue;
+            }
+        }
+        if !matches!(d.device_type, DeviceType::Mikrotik | DeviceType::Ubnt) {
+            continue;
+        }
+        if rt.host_key_mismatches.contains_key(&d.id) {
+            continue;
+        }
+        let remote_on = backend::effective_remote_ping_enabled(d);
+        match backend::resolve_ssh_credentials(d, &rt.state.credential_profiles, &rt.secrets) {
+            Ok(creds) => {
+                let port = if d.port > 0 { d.port } else { 22 };
+                tasks.push(SshTask::PollDevice {
+                    device_id: d.id.clone(),
+                    device_type: d.device_type,
+                    host: d.host.clone(),
+                    port,
+                    creds,
+                    internet_target: d.internet_target.clone(),
+                    outbound_interface: d.outbound_interface.clone(),
+                    run_external_ping: remote_on,
+                    ts: now,
+                });
+            }
+            Err(_) => {
+                if remote_on {
+                    missing_ids.push(d.id.clone());
+                }
+            }
+        }
+    }
+    for mid in missing_ids {
+        if let Some(dev) = rt.state.devices.iter_mut().find(|d| d.id == mid) {
+            dev.metrics.external_status = ExternalCheckStatus::MissingSecret;
+        }
+    }
+    for t in tasks {
+        worker.submit(t);
+        dispatched += 1;
+    }
+    dispatched
 }
 
 fn start_real_poll_wave(

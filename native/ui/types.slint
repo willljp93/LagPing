@@ -67,6 +67,8 @@ export struct CredProfileItem {
     used-by-text: string,
     status-text: string,
     has-secret: bool,
+    save-in-windows: bool,
+    saved-in-windows: bool,
 }
 
 export struct EventItem {
@@ -171,6 +173,10 @@ export struct InspectorData {
     notes-text: string,
     credential-text: string,
     has-secret: bool,
+    host-key-mismatch: bool,
+    host-key-prev: string,
+    host-key-new: string,
+    host-key-alg: string,
     fault-mode: string,
     paused: bool,
     chart-local-path: string,

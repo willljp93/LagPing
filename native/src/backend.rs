@@ -11,8 +11,8 @@ use crate::models::{
     DeviceGroup, DeviceMetrics, DeviceStatus, DeviceType, EffectiveCredential,
     ElementCapabilities, EventSeverity, ExternalCheckStatus, FaultMode, LatencySample,
     NetworkDevice, NetworkEvent, ProbeMethod, ProbeResult, ProtocolType, ResolvedAccent,
-    SidebarMode, TerminalLine, TerminalLineKind, TextSizeOption, ThemeMode, TopologyEdgeLayout,
-    TopologyLayout, TopologyNodeLayout, WindowMaterial,
+    SidebarMode, SshCredentials, SshMetricsResult, TerminalLine, TerminalLineKind, TextSizeOption,
+    ThemeMode, TopologyEdgeLayout, TopologyLayout, TopologyNodeLayout, WindowMaterial,
 };
 
 pub const APP_BRAND_NAME: &str = "LagPing";
@@ -20,6 +20,8 @@ pub const SCHEMA_VERSION: u32 = 2;
 pub const INTERNET_TARGET_OPTIONS: &[&str] = &["1.1.1.1", "8.8.8.8", "9.9.9.9", "208.67.222.222"];
 #[allow(dead_code)]
 pub const POLL_INTERVAL_OPTIONS: &[u32] = &[2, 5, 10, 15, 30];
+#[allow(dead_code)]
+pub const SSH_POLL_INTERVAL_OPTIONS: &[u32] = &[15, 30, 60, 120];
 const MAX_HISTORY_SAMPLES: usize = 36;
 const MAX_EVENTS: usize = 160;
 
@@ -47,6 +49,10 @@ impl SessionSecrets {
         self.profiles.contains_key(profile_id)
     }
 
+    pub fn get_profile_secret(&self, profile_id: &str) -> Option<String> {
+        self.profiles.get(profile_id).cloned()
+    }
+
     pub fn remove_profile_secret(&mut self, profile_id: &str) {
         self.profiles.remove(profile_id);
     }
@@ -61,6 +67,10 @@ impl SessionSecrets {
 
     pub fn has_device_secret(&self, device_id: &str) -> bool {
         self.devices.contains_key(device_id)
+    }
+
+    pub fn get_device_secret(&self, device_id: &str) -> Option<String> {
+        self.devices.get(device_id).cloned()
     }
 
     pub fn remove_device_secret(&mut self, device_id: &str) {
@@ -337,6 +347,10 @@ pub fn external_status_key(s: ExternalCheckStatus) -> &'static str {
         ExternalCheckStatus::Ok => "ok",
         ExternalCheckStatus::Degraded => "high_latency",
         ExternalCheckStatus::Failed => "external_failed",
+        ExternalCheckStatus::AuthError => "auth_error",
+        ExternalCheckStatus::HostKeyChanged => "host_key_changed",
+        ExternalCheckStatus::MissingSecret => "missing_secret",
+        ExternalCheckStatus::SshTimeout => "ssh_timeout",
     }
 }
 
@@ -349,6 +363,10 @@ pub fn external_status_label(s: ExternalCheckStatus) -> &'static str {
         ExternalCheckStatus::Ok => "En línea",
         ExternalCheckStatus::Degraded => "Latencia elevada",
         ExternalCheckStatus::Failed => "Sin salida externa",
+        ExternalCheckStatus::AuthError => "Error de acceso",
+        ExternalCheckStatus::HostKeyChanged => "Huella cambiada",
+        ExternalCheckStatus::MissingSecret => "Sin contraseña",
+        ExternalCheckStatus::SshTimeout => "Sin respuesta SSH",
     }
 }
 
@@ -421,10 +439,19 @@ pub fn visual_status(device: &NetworkDevice, _simulation_mode: bool) -> (&'stati
         }
         return ("offline", "Sin respuesta");
     }
-    if effective_remote_ping_enabled(device)
-        && device.metrics.external_status == ExternalCheckStatus::Failed
-    {
-        return ("external_failed", "Conectividad externa fallida");
+    if remote_active {
+        match device.metrics.external_status {
+            ExternalCheckStatus::Failed => {
+                return ("external_failed", "Conectividad externa fallida");
+            }
+            ExternalCheckStatus::HostKeyChanged => {
+                return ("external_failed", "Huella SSH cambiada");
+            }
+            ExternalCheckStatus::AuthError => {
+                return ("external_failed", "Error de acceso SSH");
+            }
+            _ => {}
+        }
     }
     if device.status == DeviceStatus::Degraded {
         return ("degraded", "Latencia elevada");
@@ -674,8 +701,15 @@ pub fn get_diagnosis_label_for_mode(
             "Sin respuesta local".to_string()
         });
     }
-    if remote_active && device.metrics.external_status == ExternalCheckStatus::Failed {
-        return Some("Conectividad externa fallida".to_string());
+    if remote_active {
+        match device.metrics.external_status {
+            ExternalCheckStatus::Failed => return Some("Conectividad externa fallida".to_string()),
+            ExternalCheckStatus::HostKeyChanged => return Some("Huella SSH cambiada".to_string()),
+            ExternalCheckStatus::AuthError => return Some("Error de acceso SSH".to_string()),
+            ExternalCheckStatus::MissingSecret => return Some("Falta contraseña SSH".to_string()),
+            ExternalCheckStatus::SshTimeout => return Some("Sin respuesta SSH".to_string()),
+            _ => {}
+        }
     }
     if simulation_mode
         && remote_active
@@ -719,6 +753,86 @@ pub fn get_diagnosis_label_for_mode(
 // Credenciales efectivas
 // -----------------------------------------------------------------------------
 
+pub fn has_profile_saved_in_windows(profile: &CredentialProfile) -> bool {
+    profile.save_in_windows
+        && crate::win_platform::load_credential_windows(&crate::win_platform::profile_cred_target(
+            &profile.id,
+        ))
+        .is_some()
+}
+
+pub fn has_device_saved_in_windows(device: &NetworkDevice) -> bool {
+    device.save_in_windows
+        && crate::win_platform::load_credential_windows(&crate::win_platform::device_cred_target(
+            &device.id,
+        ))
+        .is_some()
+}
+
+pub fn resolve_ssh_credentials(
+    device: &NetworkDevice,
+    profiles: &[CredentialProfile],
+    secrets: &SessionSecrets,
+) -> Result<SshCredentials, ExternalCheckStatus> {
+    match device.credential_mode {
+        CredentialMode::None => Err(ExternalCheckStatus::MissingSecret),
+        CredentialMode::Shared => {
+            let pid = device
+                .credential_profile_id
+                .as_deref()
+                .ok_or(ExternalCheckStatus::MissingSecret)?;
+            let profile = profiles
+                .iter()
+                .find(|p| p.id == pid)
+                .ok_or(ExternalCheckStatus::MissingSecret)?;
+            let username = profile.username.trim();
+            if username.is_empty() {
+                return Err(ExternalCheckStatus::MissingSecret);
+            }
+            let password = secrets
+                .get_profile_secret(pid)
+                .or_else(|| {
+                    if profile.save_in_windows {
+                        crate::win_platform::load_credential_windows(
+                            &crate::win_platform::profile_cred_target(pid),
+                        )
+                    } else {
+                        None
+                    }
+                })
+                .ok_or(ExternalCheckStatus::MissingSecret)?;
+            Ok(SshCredentials {
+                username: username.to_string(),
+                password,
+                legacy_algos: device.ssh_legacy_algos,
+            })
+        }
+        CredentialMode::Custom => {
+            let username = device.username.trim();
+            if username.is_empty() {
+                return Err(ExternalCheckStatus::MissingSecret);
+            }
+            let password = secrets
+                .get_device_secret(&device.id)
+                .or_else(|| {
+                    if device.save_in_windows {
+                        crate::win_platform::load_credential_windows(
+                            &crate::win_platform::device_cred_target(&device.id),
+                        )
+                    } else {
+                        None
+                    }
+                })
+                .ok_or(ExternalCheckStatus::MissingSecret)?;
+            Ok(SshCredentials {
+                username: username.to_string(),
+                password,
+                legacy_algos: device.ssh_legacy_algos,
+            })
+        }
+    }
+}
+
 pub fn get_effective_credential(
     device: &NetworkDevice,
     profiles: &[CredentialProfile],
@@ -738,7 +852,8 @@ pub fn get_effective_credential(
                         mode: CredentialMode::Shared,
                         profile_name: Some(profile.name.clone()),
                         username: profile.username.clone(),
-                        has_password_in_session: secrets.has_profile_secret(&profile.id),
+                        has_password_in_session: secrets.has_profile_secret(&profile.id)
+                            || has_profile_saved_in_windows(profile),
                     };
                 }
             }
@@ -753,7 +868,8 @@ pub fn get_effective_credential(
             mode: CredentialMode::Custom,
             profile_name: None,
             username: device.username.clone(),
-            has_password_in_session: secrets.has_device_secret(&device.id),
+            has_password_in_session: secrets.has_device_secret(&device.id)
+                || has_device_saved_in_windows(device),
         },
     }
 }
@@ -1024,6 +1140,7 @@ pub fn default_settings() -> AppSettings {
         text_size: TextSizeOption::Normal,
         high_contrast: false,
         poll_interval_sec: 5,
+        ssh_poll_interval_sec: 30,
         default_internet_target: "1.1.1.1".to_string(),
         global_warn_local_ms: 40.0,
         global_warn_internet_ms: 95.0,
@@ -1105,6 +1222,9 @@ fn seed_device(
         outbound_interface: if outbound_interface.trim().is_empty() { "default".to_string() } else { outbound_interface.trim().to_string() },
         wan_interface_label: wan_interface_label.trim().to_string(),
         local_check_enabled: true,
+        save_in_windows: false,
+        ssh_legacy_algos: false,
+        detected_interfaces: Vec::new(),
         warn_local_ms,
         warn_internet_ms,
         model: model.to_string(),
@@ -1141,12 +1261,14 @@ pub fn create_initial_state() -> AppState {
             name: "RouterOS Monitoreo".into(),
             username: "lagping_ro".into(),
             notes: "Perfil compartido para routers y switches MikroTik.".into(),
+            save_in_windows: false,
         },
         CredentialProfile {
             id: "cred-ubnt".into(),
             name: "Ubiquiti airOS / UniFi".into(),
             username: "ubnt_ro".into(),
             notes: "Perfil compartido para antenas y AP Ubiquiti.".into(),
+            save_in_windows: false,
         },
     ];
 
@@ -1451,7 +1573,16 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
         } else if !device.supports_internet_ping {
             ExternalCheckStatus::Disabled
         } else {
-            ExternalCheckStatus::PendingSsh
+            match device.metrics.external_status {
+                ExternalCheckStatus::Ok
+                | ExternalCheckStatus::Degraded
+                | ExternalCheckStatus::Failed
+                | ExternalCheckStatus::AuthError
+                | ExternalCheckStatus::HostKeyChanged
+                | ExternalCheckStatus::MissingSecret
+                | ExternalCheckStatus::SshTimeout => device.metrics.external_status,
+                _ => ExternalCheckStatus::PendingSsh,
+            }
         };
 
         let prev_ext_ms = device.metrics.internet_ms;
@@ -1460,6 +1591,8 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
         let prev_min_ext = device.metrics.min_internet_ms;
         let prev_max_ext = device.metrics.max_internet_ms;
         let prev_ext_ts = device.metrics.external_last_checked_ts;
+        let prev_cpu = device.metrics.cpu_pct;
+        let prev_uptime = device.metrics.uptime_text.clone();
 
         device.metrics = DeviceMetrics {
             local_ms: res.local_ms,
@@ -1472,8 +1605,8 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
             last_resolved_ip: res.resolved_ip.clone(),
             last_dns_error: res.dns_error.clone(),
             external_last_checked_ts: if effective_remote_ping_enabled(device) { prev_ext_ts } else { None },
-            cpu_pct: None,
-            uptime_text: "—".to_string(),
+            cpu_pct: prev_cpu,
+            uptime_text: prev_uptime,
             avg_local_ms: avg_l,
             min_local_ms: min_l,
             max_local_ms: max_l,
@@ -1551,6 +1684,208 @@ pub fn apply_probe_results(state: &mut AppState, results: &[ProbeResult]) -> Vec
         state.events = combined;
     }
     new_events
+}
+
+/// Aplica resultados SSH reales (ping remoto, CPU, uptime, modelo y firmware)
+/// sin modificar la latencia local ni marcar como caído localmente un equipo accesible.
+pub fn apply_ssh_metrics_result(state: &mut AppState, res: &SshMetricsResult) -> Vec<NetworkEvent> {
+    let mut new_events = Vec::new();
+    let Some(device) = state.devices.iter_mut().find(|d| d.id == res.device_id) else {
+        return new_events;
+    };
+    if device.paused {
+        return new_events;
+    }
+
+    let remote_enabled = effective_remote_ping_enabled(device);
+    let prev_ext_status = device.metrics.external_status;
+
+    if let Some(cpu) = res.cpu_pct {
+        device.metrics.cpu_pct = Some(cpu.clamp(0, 100));
+    }
+    if let Some(ref up) = res.uptime_text {
+        if !up.trim().is_empty() {
+            device.metrics.uptime_text = up.clone();
+        }
+    }
+    if let Some(ref model) = res.model {
+        if !model.trim().is_empty() {
+            device.model = model.clone();
+        }
+    }
+    if let Some(ref fw) = res.firmware {
+        if !fw.trim().is_empty() {
+            device.firmware = fw.clone();
+        }
+    }
+
+    let next_ext_status = if !remote_enabled {
+        let caps = element_capabilities(device.device_type);
+        if caps.supports_remote_ping {
+            ExternalCheckStatus::Disabled
+        } else {
+            ExternalCheckStatus::Unavailable
+        }
+    } else if res.external_status == ExternalCheckStatus::Ok {
+        let ms_high = res
+            .internet_ms
+            .map(|v| v > device.warn_internet_ms)
+            .unwrap_or(false);
+        let loss_high = res.external_packet_loss_pct.unwrap_or(0.0) >= 12.0;
+        if ms_high || loss_high {
+            ExternalCheckStatus::Degraded
+        } else {
+            ExternalCheckStatus::Ok
+        }
+    } else {
+        res.external_status
+    };
+
+    device.metrics.external_status = next_ext_status;
+    if remote_enabled {
+        device.metrics.external_last_checked_ts = Some(res.ts);
+        match next_ext_status {
+            ExternalCheckStatus::Ok | ExternalCheckStatus::Degraded | ExternalCheckStatus::Failed => {
+                device.metrics.internet_ms = res.internet_ms;
+                device.metrics.external_packet_loss_pct = res.external_packet_loss_pct;
+
+                // Adjuntar muestra externa a la última muestra local reciente o crear nueva sin alterar local_ms
+                let attach_to_last = device
+                    .history
+                    .last()
+                    .map(|s| {
+                        s.internet_ms.is_none()
+                            && s.external_packet_loss_pct.is_none()
+                            && (res.ts - s.ts).abs() <= 15_000
+                    })
+                    .unwrap_or(false);
+                if attach_to_last {
+                    if let Some(last) = device.history.last_mut() {
+                        last.internet_ms = res.internet_ms;
+                        last.external_packet_loss_pct = res.external_packet_loss_pct;
+                    }
+                } else {
+                    device.history.push(LatencySample {
+                        ts: res.ts,
+                        local_ms: device.metrics.local_ms,
+                        internet_ms: res.internet_ms,
+                        packet_loss_pct: device.metrics.packet_loss_pct,
+                        external_packet_loss_pct: res.external_packet_loss_pct,
+                    });
+                    if device.history.len() > MAX_HISTORY_SAMPLES {
+                        let overflow = device.history.len() - MAX_HISTORY_SAMPLES;
+                        device.history.drain(0..overflow);
+                    }
+                }
+
+                let wans: Vec<f64> = device.history.iter().filter_map(|s| s.internet_ms).collect();
+                if !wans.is_empty() {
+                    let mut min = wans[0];
+                    let mut max = wans[0];
+                    let mut sum = 0.0;
+                    for &v in &wans {
+                        if v < min {
+                            min = v;
+                        }
+                        if v > max {
+                            max = v;
+                        }
+                        sum += v;
+                    }
+                    device.metrics.avg_internet_ms = Some(round1(sum / wans.len() as f64));
+                    device.metrics.min_internet_ms = Some(round1(min));
+                    device.metrics.max_internet_ms = Some(round1(max));
+                }
+            }
+            _ => {}
+        }
+
+        // Reevaluar estado local solo si ya tenemos muestra local; un fallo SSH nunca marca Offline local
+        if device.metrics.local_ms.is_some() {
+            let eval_sample = LatencySample {
+                ts: res.ts,
+                local_ms: device.metrics.local_ms,
+                internet_ms: device.metrics.internet_ms,
+                packet_loss_pct: device.metrics.packet_loss_pct,
+                external_packet_loss_pct: device.metrics.external_packet_loss_pct,
+            };
+            device.status = evaluate_status(device, &eval_sample);
+        }
+
+        // Eventos concisos solo en transiciones relevantes
+        if next_ext_status != prev_ext_status {
+            let ev = match next_ext_status {
+                ExternalCheckStatus::HostKeyChanged => Some((
+                    EventSeverity::Critical,
+                    "Huella SSH cambiada".to_string(),
+                    res.error_detail
+                        .clone()
+                        .unwrap_or_else(|| "La clave del equipo cambió. Revisa la conexión antes de confiar.".to_string()),
+                )),
+                ExternalCheckStatus::AuthError => Some((
+                    EventSeverity::Warning,
+                    "Error de acceso SSH".to_string(),
+                    res.error_detail
+                        .clone()
+                        .unwrap_or_else(|| "Usuario o contraseña rechazados.".to_string()),
+                )),
+                ExternalCheckStatus::Failed => Some((
+                    EventSeverity::Warning,
+                    "Conectividad externa fallida".to_string(),
+                    format!("Sin respuesta hacia {} desde {}.", device.internet_target, device.name),
+                )),
+                ExternalCheckStatus::Ok if matches!(
+                    prev_ext_status,
+                    ExternalCheckStatus::Failed
+                        | ExternalCheckStatus::HostKeyChanged
+                        | ExternalCheckStatus::AuthError
+                        | ExternalCheckStatus::SshTimeout
+                        | ExternalCheckStatus::Degraded
+                ) => Some((
+                    EventSeverity::Recovery,
+                    "Salida externa recuperada".to_string(),
+                    format!("{} responde hacia {} ({}).", device.name, device.internet_target, format_ms(device.metrics.internet_ms)),
+                )),
+                _ => None,
+            };
+
+            if let Some((severity, title, detail)) = ev {
+                new_events.push(NetworkEvent {
+                    id: format!("evt-ssh-{}-{}", res.ts, device.id),
+                    device_id: Some(device.id.clone()),
+                    device_name: device.name.clone(),
+                    severity,
+                    title,
+                    detail,
+                    local_ms: device.metrics.local_ms,
+                    internet_ms: device.metrics.internet_ms,
+                    ts: res.ts,
+                    read: false,
+                });
+            }
+        }
+    }
+
+    if !new_events.is_empty() {
+        let mut combined = new_events.clone();
+        combined.append(&mut state.events);
+        combined.truncate(MAX_EVENTS);
+        state.events = combined;
+    }
+    new_events
+}
+
+pub fn apply_ssh_interfaces(state: &mut AppState, device_id: &str, interfaces: &[String]) {
+    if let Some(device) = state.devices.iter_mut().find(|d| d.id == device_id) {
+        let mut clean = Vec::new();
+        for iface in interfaces {
+            let t = iface.trim();
+            if !t.is_empty() && !clean.iter().any(|x: &String| x == t) {
+                clean.push(t.to_string());
+            }
+        }
+        device.detected_interfaces = clean;
+    }
 }
 
 pub fn compute_dashboard_summary(state: &AppState) -> DashboardSummary {
@@ -1733,8 +2068,21 @@ pub fn add_device(
         };
         dev.status = DeviceStatus::Online;
     }
+    dev.save_in_windows = caps.supports_credentials && input.save_in_windows;
+    dev.ssh_legacy_algos = caps.supports_ssh_terminal && input.ssh_legacy_algos;
     if caps.supports_credentials && input.credential_mode == CredentialMode::Custom {
-        secrets.set_device_secret(&id, input.session_password.as_deref());
+        if let Some(pwd) = input.session_password.as_deref() {
+            if !pwd.is_empty() {
+                secrets.set_device_secret(&id, Some(pwd));
+                if dev.save_in_windows {
+                    let _ = crate::win_platform::save_credential_windows(
+                        &crate::win_platform::device_cred_target(&id),
+                        &dev.username,
+                        pwd,
+                    );
+                }
+            }
+        }
     }
     state.devices.push(dev);
     Ok(id)
@@ -1801,6 +2149,8 @@ pub fn update_device(
 
     sanitize_device_for_capabilities(dev);
     let caps = element_capabilities(dev.device_type);
+    dev.save_in_windows = caps.supports_credentials && dev.credential_mode == CredentialMode::Custom && input.save_in_windows;
+    dev.ssh_legacy_algos = caps.supports_ssh_terminal && input.ssh_legacy_algos;
     let now_remote_active = effective_remote_ping_enabled(dev);
 
     // Si cambió el host o tipo, limpiar métricas previas para no mezclar resultados obsoletos
@@ -1815,6 +2165,7 @@ pub fn update_device(
         dev.metrics.local_probe_method.clear();
         dev.metrics.last_resolved_ip = None;
         dev.metrics.last_dns_error = None;
+        dev.detected_interfaces.clear();
     }
 
     // Si se deshabilitó el ping remoto o el tipo no lo soporta, detener comprobación y limpiar métricas activas
@@ -1848,10 +2199,34 @@ pub fn update_device(
         dev.status = evaluate_status(dev, &last);
     }
 
-    if caps.supports_credentials && dev.credential_mode == CredentialMode::Custom {
-        secrets.set_device_secret(device_id, input.session_password.as_deref());
+    let dev_username = dev.username.clone();
+    let dev_save_win = dev.save_in_windows;
+    let dev_mode = dev.credential_mode;
+
+    if caps.supports_credentials && dev_mode == CredentialMode::Custom {
+        if let Some(pwd) = input.session_password.as_deref() {
+            if !pwd.is_empty() {
+                secrets.set_device_secret(device_id, Some(pwd));
+            }
+        }
+        if dev_save_win {
+            if let Some(pwd) = secrets.get_device_secret(device_id) {
+                let _ = crate::win_platform::save_credential_windows(
+                    &crate::win_platform::device_cred_target(device_id),
+                    &dev_username,
+                    &pwd,
+                );
+            }
+        } else {
+            crate::win_platform::delete_credential_windows(
+                &crate::win_platform::device_cred_target(device_id),
+            );
+        }
     } else {
         secrets.remove_device_secret(device_id);
+        crate::win_platform::delete_credential_windows(
+            &crate::win_platform::device_cred_target(device_id),
+        );
     }
     Ok(())
 }
@@ -1864,6 +2239,9 @@ pub fn delete_device(state: &mut AppState, secrets: &mut SessionSecrets, device_
         }
     }
     secrets.remove_device_secret(device_id);
+    crate::win_platform::delete_credential_windows(
+        &crate::win_platform::device_cred_target(device_id),
+    );
 }
 
 pub fn toggle_device_paused(state: &mut AppState, device_id: &str) {
@@ -1994,18 +2372,32 @@ pub fn add_credential_profile(
     username: &str,
     notes: &str,
     session_password: Option<&str>,
+    save_in_windows: bool,
 ) -> Result<String, String> {
     if name.trim().is_empty() || username.trim().is_empty() {
         return Err("Nombre y usuario son obligatorios.".to_string());
     }
     let id = format!("cred-{}", now_ms());
+    let clean_user = username.trim().to_string();
     state.credential_profiles.push(CredentialProfile {
         id: id.clone(),
         name: name.trim().to_string(),
-        username: username.trim().to_string(),
+        username: clean_user.clone(),
         notes: notes.trim().to_string(),
+        save_in_windows,
     });
-    secrets.set_profile_secret(&id, session_password);
+    if let Some(pwd) = session_password {
+        if !pwd.is_empty() {
+            secrets.set_profile_secret(&id, Some(pwd));
+            if save_in_windows {
+                let _ = crate::win_platform::save_credential_windows(
+                    &crate::win_platform::profile_cred_target(&id),
+                    &clean_user,
+                    pwd,
+                );
+            }
+        }
+    }
     Ok(id)
 }
 
@@ -2017,23 +2409,39 @@ pub fn update_credential_profile(
     username: &str,
     notes: &str,
     session_password: Option<&str>,
+    save_in_windows: bool,
 ) -> Result<(), String> {
     if name.trim().is_empty() || username.trim().is_empty() {
         return Err("Nombre y usuario son obligatorios.".to_string());
     }
+    let clean_user = username.trim().to_string();
     let profile = state
         .credential_profiles
         .iter_mut()
         .find(|p| p.id == profile_id)
         .ok_or_else(|| "Perfil no encontrado.".to_string())?;
     profile.name = name.trim().to_string();
-    profile.username = username.trim().to_string();
+    profile.username = clean_user.clone();
     profile.notes = notes.trim().to_string();
+    profile.save_in_windows = save_in_windows;
     // Si la contraseña viene vacía, conserva el secreto actual en sesión.
     if let Some(pwd) = session_password {
         if !pwd.is_empty() {
             secrets.set_profile_secret(profile_id, Some(pwd));
         }
+    }
+    if save_in_windows {
+        if let Some(pwd) = secrets.get_profile_secret(profile_id) {
+            let _ = crate::win_platform::save_credential_windows(
+                &crate::win_platform::profile_cred_target(profile_id),
+                &clean_user,
+                &pwd,
+            );
+        }
+    } else {
+        crate::win_platform::delete_credential_windows(
+            &crate::win_platform::profile_cred_target(profile_id),
+        );
     }
     Ok(())
 }
@@ -2053,6 +2461,29 @@ pub fn delete_credential_profile(
         }
     }
     secrets.remove_profile_secret(profile_id);
+    crate::win_platform::delete_credential_windows(
+        &crate::win_platform::profile_cred_target(profile_id),
+    );
+}
+
+pub fn forget_device_secret(state: &mut AppState, secrets: &mut SessionSecrets, device_id: &str) {
+    secrets.remove_device_secret(device_id);
+    crate::win_platform::delete_credential_windows(
+        &crate::win_platform::device_cred_target(device_id),
+    );
+    if let Some(d) = state.devices.iter_mut().find(|d| d.id == device_id) {
+        d.save_in_windows = false;
+    }
+}
+
+pub fn forget_profile_secret(state: &mut AppState, secrets: &mut SessionSecrets, profile_id: &str) {
+    secrets.remove_profile_secret(profile_id);
+    crate::win_platform::delete_credential_windows(
+        &crate::win_platform::profile_cred_target(profile_id),
+    );
+    if let Some(p) = state.credential_profiles.iter_mut().find(|p| p.id == profile_id) {
+        p.save_in_windows = false;
+    }
 }
 
 pub fn mark_all_events_read(state: &mut AppState) {
@@ -2886,6 +3317,7 @@ mod tests {
             "admin_ro",
             "Solo lectura actualizado",
             Some(""),
+            false,
         )
         .unwrap();
         assert!(secrets.has_profile_secret("cred-mikrotik"));
@@ -3009,6 +3441,8 @@ mod tests {
             credential_mode: CredentialMode::Shared,
             credential_profile_id: Some("cred-mikrotik".into()),
             session_password: None,
+            save_in_windows: false,
+            ssh_legacy_algos: false,
             internet_target: "8.8.8.8".into(),
             supports_internet_ping: false,
             outbound_interface: "WAN2".into(),
@@ -3083,6 +3517,8 @@ mod tests {
                 credential_mode: CredentialMode::Custom,
                 credential_profile_id: None,
                 session_password: Some("no_usar".into()),
+                save_in_windows: true,
+                ssh_legacy_algos: true,
                 internet_target: "1.1.1.1".into(),
                 supports_internet_ping: true, // debe ser ignorado por capacidades
                 outbound_interface: "WAN1".into(),
@@ -3211,5 +3647,104 @@ mod tests {
         let (k, lbl) = visual_status(mk, true);
         assert_eq!(k, "external_failed");
         assert_eq!(lbl, "Conectividad externa fallida");
+    }
+
+    #[test]
+    fn apply_ssh_metrics_updates_wan_cpu_uptime_without_marking_local_offline() {
+        let mut st = create_initial_state();
+        st.settings.simulation_mode = false;
+        clear_metrics_for_real_mode(&mut st);
+        let now = now_ms();
+        apply_probe_results(
+            &mut st,
+            &[ProbeResult {
+                device_id: "dev-mk-core".into(),
+                local_ms: Some(1.6),
+                jitter_ms: 0.2,
+                packet_loss_pct: 0.0,
+                method: ProbeMethod::Icmp,
+                resolved_ip: Some("192.168.88.1".into()),
+                dns_error: None,
+                ts: now,
+            }],
+        );
+
+        let evs = apply_ssh_metrics_result(
+            &mut st,
+            &SshMetricsResult {
+                device_id: "dev-mk-core".into(),
+                internet_ms: Some(27.4),
+                external_packet_loss_pct: Some(0.0),
+                external_status: ExternalCheckStatus::Ok,
+                cpu_pct: Some(19),
+                uptime_text: Some("5d 2h 10m".into()),
+                model: Some("CCR2004-16G-2S+".into()),
+                firmware: Some("7.16.2".into()),
+                error_detail: None,
+                host_key_mismatch: None,
+                ts: now + 2000,
+            },
+        );
+        assert!(evs.is_empty());
+        let mk = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert_eq!(mk.status, DeviceStatus::Online);
+        assert_eq!(mk.metrics.internet_ms, Some(27.4));
+        assert_eq!(mk.metrics.cpu_pct, Some(19));
+        assert_eq!(mk.metrics.uptime_text, "5d 2h 10m");
+        assert_eq!(mk.firmware, "7.16.2");
+
+        // Un fallo posterior de SSH no debe marcar el equipo como Offline local ni borrar CPU
+        let evs2 = apply_ssh_metrics_result(
+            &mut st,
+            &SshMetricsResult {
+                device_id: "dev-mk-core".into(),
+                internet_ms: None,
+                external_packet_loss_pct: None,
+                external_status: ExternalCheckStatus::HostKeyChanged,
+                cpu_pct: None,
+                uptime_text: None,
+                model: None,
+                firmware: None,
+                error_detail: Some("La huella SSH cambió.".into()),
+                host_key_mismatch: None,
+                ts: now + 32000,
+            },
+        );
+        assert_eq!(evs2.len(), 1);
+        assert_eq!(evs2[0].severity, EventSeverity::Critical);
+        let mk2 = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert_ne!(mk2.status, DeviceStatus::Offline);
+        assert_eq!(mk2.metrics.external_status, ExternalCheckStatus::HostKeyChanged);
+        assert_eq!(mk2.metrics.cpu_pct, Some(19));
+
+        // Un sondeo local ICMP posterior no debe borrar las métricas SSH ya recogidas
+        apply_probe_results(
+            &mut st,
+            &[ProbeResult {
+                device_id: "dev-mk-core".into(),
+                local_ms: Some(1.5),
+                jitter_ms: 0.1,
+                packet_loss_pct: 0.0,
+                method: ProbeMethod::Icmp,
+                resolved_ip: Some("192.168.88.1".into()),
+                dns_error: None,
+                ts: now + 37000,
+            }],
+        );
+        let mk3 = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert_eq!(mk3.metrics.external_status, ExternalCheckStatus::HostKeyChanged);
+        assert_eq!(mk3.metrics.cpu_pct, Some(19));
+        assert_eq!(mk3.metrics.uptime_text, "5d 2h 10m");
+    }
+
+    #[test]
+    fn json_backup_never_exports_secrets_even_with_windows_flag() {
+        let mut st = create_initial_state();
+        st.credential_profiles[0].save_in_windows = true;
+        st.devices[1].save_in_windows = true;
+        let json = build_export_json(&st).unwrap();
+        assert!(!json.contains("password"));
+        assert!(!json.contains("sessionPassword"));
+        assert!(json.contains("saveInWindows"));
     }
 }

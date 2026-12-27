@@ -338,6 +338,72 @@ mod imp {
             actions
         }
     }
+
+    pub fn save_credential_windows(target: &str, username: &str, secret: &str) -> Result<(), String> {
+        use windows_sys::Win32::Security::Credentials::{
+            CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+        };
+        let mut target_w = wide_null(target);
+        let mut user_w = wide_null(username);
+        let mut blob = secret.as_bytes().to_vec();
+        let cred = CREDENTIALW {
+            Flags: 0,
+            Type: CRED_TYPE_GENERIC,
+            TargetName: target_w.as_mut_ptr(),
+            Comment: std::ptr::null_mut(),
+            LastWritten: unsafe { std::mem::zeroed() },
+            CredentialBlobSize: blob.len() as u32,
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            AttributeCount: 0,
+            Attributes: std::ptr::null_mut(),
+            TargetAlias: std::ptr::null_mut(),
+            UserName: user_w.as_mut_ptr(),
+        };
+        let ok = unsafe { CredWriteW(&cred, 0) };
+        for b in &mut blob {
+            *b = 0;
+        }
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err("No se pudo guardar la contraseña en Windows.".to_string())
+        }
+    }
+
+    pub fn load_credential_windows(target: &str) -> Option<String> {
+        use windows_sys::Win32::Security::Credentials::{
+            CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC,
+        };
+        let target_w = wide_null(target);
+        let mut cred_ptr: *mut CREDENTIALW = std::ptr::null_mut();
+        let ok = unsafe { CredReadW(target_w.as_ptr(), CRED_TYPE_GENERIC, 0, &mut cred_ptr) };
+        if ok == 0 || cred_ptr.is_null() {
+            return None;
+        }
+        let secret = unsafe {
+            let cred = &*cred_ptr;
+            if cred.CredentialBlob.is_null() || cred.CredentialBlobSize == 0 {
+                None
+            } else {
+                let slice = std::slice::from_raw_parts(
+                    cred.CredentialBlob,
+                    cred.CredentialBlobSize as usize,
+                );
+                String::from_utf8(slice.to_vec()).ok()
+            }
+        };
+        unsafe { CredFree(cred_ptr as *const c_void) };
+        secret
+    }
+
+    pub fn delete_credential_windows(target: &str) {
+        use windows_sys::Win32::Security::Credentials::{CredDeleteW, CRED_TYPE_GENERIC};
+        let target_w = wide_null(target);
+        unsafe {
+            let _ = CredDeleteW(target_w.as_ptr(), CRED_TYPE_GENERIC, 0);
+        }
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -372,10 +438,30 @@ mod imp {
             Vec::new()
         }
     }
+
+    pub fn save_credential_windows(_target: &str, _username: &str, _secret: &str) -> Result<(), String> {
+        Err("El guardado de credenciales solo está disponible en Windows.".to_string())
+    }
+
+    pub fn load_credential_windows(_target: &str) -> Option<String> {
+        None
+    }
+
+    pub fn delete_credential_windows(_target: &str) {}
+}
+
+pub fn profile_cred_target(profile_id: &str) -> String {
+    format!("LagPing:profile:{}", profile_id)
+}
+
+pub fn device_cred_target(device_id: &str) -> String {
+    format!("LagPing:device:{}", device_id)
 }
 
 pub use imp::{
-    apply_window_material, init_transparent_backend, read_windows_accent_rgb, SystemTrayController,
+    apply_window_material, delete_credential_windows, init_transparent_backend,
+    load_credential_windows, read_windows_accent_rgb, save_credential_windows,
+    SystemTrayController,
 };
 
 #[cfg(test)]
@@ -388,5 +474,11 @@ mod tests {
         assert_eq!(parse_dwm_abgr(0xFF_33_88_CC), (0xCC, 0x88, 0x33));
         // 0xAARRGGBB -> (R, G, B)
         assert_eq!(parse_dwm_argb(0xC4_12_67_D4), (0x12, 0x67, 0xD4));
+    }
+
+    #[test]
+    fn cred_target_names_are_scoped() {
+        assert_eq!(profile_cred_target("cred-mikrotik"), "LagPing:profile:cred-mikrotik");
+        assert_eq!(device_cred_target("dev-mk-core"), "LagPing:device:dev-mk-core");
     }
 }
