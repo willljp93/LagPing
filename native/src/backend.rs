@@ -439,7 +439,7 @@ pub fn visual_status(device: &NetworkDevice, _simulation_mode: bool) -> (&'stati
         }
         return ("offline", "Sin respuesta");
     }
-    if remote_active {
+    if effective_remote_ping_enabled(device) {
         match device.metrics.external_status {
             ExternalCheckStatus::Failed => {
                 return ("external_failed", "Conectividad externa fallida");

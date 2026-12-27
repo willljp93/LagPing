@@ -1215,7 +1215,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut initial_rt = AppRuntime::new(backend::load_state());
     initial_rt.system_accent_rgb = win_platform::read_windows_accent_rgb();
     initial_rt.native_backdrop_active = false;
-    initial_rt.ssh_worker = Some(ssh_client::SshWorker::start());
+    initial_rt.ssh_worker = Some(ssh_client::SshWorker::spawn());
 
     let rt = Rc::new(RefCell::new(initial_rt));
     sync_ui_from_state(&ui, &rt.borrow());
@@ -3063,15 +3063,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Drenar respuestas del hilo SSH en segundo plano
-            let ssh_replies: Vec<SshReply> = if let Some(worker) = r.ssh_worker.as_ref() {
-                let mut buf = Vec::new();
-                while let Some(rep) = worker.try_recv() {
-                    buf.push(rep);
-                }
-                buf
-            } else {
-                Vec::new()
-            };
+            let ssh_replies: Vec<SshReply> = r
+                .ssh_worker
+                .as_ref()
+                .map(|worker| worker.drain_replies())
+                .unwrap_or_default();
             for rep in ssh_replies {
                 match rep {
                     SshReply::Metrics(res) => {
