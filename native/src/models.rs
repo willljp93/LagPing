@@ -414,19 +414,6 @@ pub struct EffectiveCredential {
     pub has_password_in_session: bool,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub struct ExportPayload {
-    pub app: String,
-    pub schema_version: u32,
-    pub exported_at_ts: i64,
-    pub devices: Vec<NetworkDevice>,
-    pub groups: Vec<DeviceGroup>,
-    pub credential_profiles: Vec<CredentialProfile>,
-    pub events: Vec<NetworkEvent>,
-    pub settings: AppSettings,
-}
-
 #[derive(Debug, Clone)]
 pub struct TerminalLine {
     pub id: String,
@@ -561,6 +548,8 @@ pub struct SshMetricsResult {
 
 #[derive(Debug, Clone)]
 pub struct SshTestResult {
+    pub request_id: u64,
+    pub device_id: Option<String>,
     pub ok: bool,
     pub message: String,
     pub model: Option<String>,
@@ -600,6 +589,8 @@ pub enum SshTask {
         ts: i64,
     },
     TestConnection {
+        request_id: u64,
+        device_id: Option<String>,
         device_type: DeviceType,
         host: String,
         port: u16,

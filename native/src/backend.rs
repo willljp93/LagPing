@@ -18,10 +18,6 @@ use crate::models::{
 pub const APP_BRAND_NAME: &str = "LagPing";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const INTERNET_TARGET_OPTIONS: &[&str] = &["1.1.1.1", "8.8.8.8", "9.9.9.9", "208.67.222.222"];
-#[allow(dead_code)]
-pub const POLL_INTERVAL_OPTIONS: &[u32] = &[2, 5, 10, 15, 30];
-#[allow(dead_code)]
-pub const SSH_POLL_INTERVAL_OPTIONS: &[u32] = &[15, 30, 60, 120];
 const MAX_HISTORY_SAMPLES: usize = 36;
 const MAX_EVENTS: usize = 160;
 
@@ -191,7 +187,6 @@ const PROTOCOLS_UBNT: &[ProtocolType] = &[
 ];
 
 /// Orden oficial agrupado para selectores de tipo de elemento.
-#[allow(dead_code)]
 pub const ALL_DEVICE_TYPES_GROUPED: &[DeviceType] = &[
     DeviceType::Mikrotik,
     DeviceType::Ubnt,
@@ -486,16 +481,6 @@ pub fn sanitize_device_for_capabilities(dev: &mut NetworkDevice) {
     }
 }
 
-#[allow(dead_code)]
-pub fn fault_mode_label(f: FaultMode) -> &'static str {
-    match f {
-        FaultMode::None => "Normal",
-        FaultMode::HighLatency => "Latencia alta",
-        FaultMode::PacketLoss => "Pérdida de paquetes",
-        FaultMode::Offline => "Caído",
-    }
-}
-
 pub fn severity_label(s: EventSeverity) -> &'static str {
     match s {
         EventSeverity::Critical => "Crítico",
@@ -514,58 +499,11 @@ pub fn window_material_label(m: WindowMaterial) -> &'static str {
     }
 }
 
-#[allow(dead_code)]
-pub fn sidebar_mode_label(m: SidebarMode) -> &'static str {
-    match m {
-        SidebarMode::Expanded => "Expandida",
-        SidebarMode::Collapsed => "Solo iconos",
-        SidebarMode::Hidden => "Oculta",
-    }
-}
-
-#[allow(dead_code)]
-pub fn text_size_label(s: TextSizeOption) -> &'static str {
-    match s {
-        TextSizeOption::Small => "Pequeño",
-        TextSizeOption::Normal => "Normal",
-        TextSizeOption::Large => "Grande",
-    }
-}
-
 pub fn text_scale_factor(s: TextSizeOption) -> f32 {
     match s {
         TextSizeOption::Small => 0.90,
         TextSizeOption::Normal => 1.0,
         TextSizeOption::Large => 1.14,
-    }
-}
-
-#[allow(dead_code)]
-pub fn card_size_label(s: CardSizeOption) -> &'static str {
-    match s {
-        CardSizeOption::Compact => "Compacta",
-        CardSizeOption::Standard => "Estándar",
-        CardSizeOption::Large => "Amplia",
-    }
-}
-
-pub fn effective_card_columns(opt: CardColumnsOption, area_width_px: f32) -> usize {
-    match opt {
-        CardColumnsOption::Cols2 => 2,
-        CardColumnsOption::Cols3 => 3,
-        CardColumnsOption::Cols4 => 4,
-        CardColumnsOption::Cols5 => 5,
-        CardColumnsOption::Auto => {
-            if area_width_px >= 1320.0 {
-                4
-            } else if area_width_px >= 860.0 {
-                3
-            } else if area_width_px >= 560.0 {
-                2
-            } else {
-                1
-            }
-        }
     }
 }
 
@@ -672,11 +610,6 @@ pub fn resolve_accent_with_system(
             label: "Coral".to_string(),
         },
     }
-}
-
-#[allow(dead_code)]
-pub fn resolve_accent(preset: AccentPresetId, theme: ThemeMode) -> ResolvedAccent {
-    resolve_accent_with_system(preset, theme, None)
 }
 
 pub fn get_diagnosis_label(device: &NetworkDevice) -> Option<String> {
@@ -2316,7 +2249,6 @@ pub fn delete_group(state: &mut AppState, group_id: &str) -> Result<(), String> 
     Ok(())
 }
 
-#[allow(dead_code)]
 pub fn poll_group(state: &mut AppState, group_id: &str, rng: &mut Rng) -> (usize, Vec<NetworkEvent>) {
     let ids: Vec<String> = state
         .devices
@@ -2331,7 +2263,6 @@ pub fn poll_group(state: &mut AppState, group_id: &str, rng: &mut Rng) -> (usize
     (ids.len(), all_events)
 }
 
-#[allow(dead_code)]
 pub fn set_group_paused(state: &mut AppState, group_id: &str, paused: bool) {
     for d in &mut state.devices {
         if d.group_id == group_id {
@@ -2345,7 +2276,6 @@ pub fn set_group_paused(state: &mut AppState, group_id: &str, paused: bool) {
     }
 }
 
-#[allow(dead_code)]
 pub fn assign_profile_to_group(
     state: &mut AppState,
     group_id: &str,
@@ -2539,88 +2469,7 @@ pub fn build_line_path_commands(
     cmds.trim().to_string()
 }
 
-#[allow(dead_code)]
-pub fn build_dashed_line_path_commands(
-    samples: &[LatencySample],
-    use_internet: bool,
-    width: f32,
-    height: f32,
-    max_ms: f64,
-    dash_px: f32,
-    gap_px: f32,
-) -> String {
-    if samples.len() < 2 {
-        return String::new();
-    }
-    let n = samples.len() as f32;
-    let pad = 2.0_f32;
-    let usable_h = (height - pad * 2.0).max(4.0);
-    let ceil = max_ms.max(10.0) as f32;
-    let mut cmds = String::new();
-
-    let mut prev_pt: Option<(f32, f32)> = None;
-    let mut carry = 0.0_f32;
-    let cycle = (dash_px + gap_px).max(2.0);
-
-    for (i, s) in samples.iter().enumerate() {
-        let val = if use_internet { s.internet_ms } else { s.local_ms };
-        match val {
-            Some(ms) => {
-                let x = (i as f32 / (n - 1.0)) * width;
-                let norm = (ms as f32 / ceil).clamp(0.0, 1.0);
-                let y = pad + usable_h * (1.0 - norm);
-                if let Some((px, py)) = prev_pt {
-                    let dx = x - px;
-                    let dy = y - py;
-                    let seg_len = (dx * dx + dy * dy).sqrt();
-                    if seg_len > 0.001 {
-                        let mut dist = 0.0_f32;
-                        while dist < seg_len {
-                            let phase = (carry + dist) % cycle;
-                            let draw = phase < dash_px;
-                            let step = if draw {
-                                (dash_px - phase).min(seg_len - dist)
-                            } else {
-                                (cycle - phase).min(seg_len - dist)
-                            };
-                            if draw && step > 0.1 {
-                                let t0 = dist / seg_len;
-                                let t1 = (dist + step) / seg_len;
-                                cmds.push_str(&format!(
-                                    "M {:.1} {:.1} L {:.1} {:.1} ",
-                                    px + dx * t0,
-                                    py + dy * t0,
-                                    px + dx * t1,
-                                    py + dy * t1
-                                ));
-                            }
-                            dist += step.max(0.25);
-                        }
-                        carry = (carry + seg_len) % cycle;
-                    }
-                }
-                prev_pt = Some((x, y));
-            }
-            None => {
-                prev_pt = None;
-                carry = 0.0;
-            }
-        }
-    }
-    cmds.trim().to_string()
-}
-
 /// Genera rectángulos verticales para barras de pérdida de paquetes (local o externa).
-#[allow(dead_code)]
-pub fn build_loss_bars_path(
-    samples: &[LatencySample],
-    width: f32,
-    height: f32,
-    bar_max_h: f32,
-) -> String {
-    build_loss_bars_path_for(samples, false, width, height, bar_max_h)
-}
-
 pub fn build_loss_bars_path_for(
     samples: &[LatencySample],
     use_external: bool,
@@ -2712,42 +2561,6 @@ pub fn build_series_chart_meta(
     (ceil, mid_label, max_label, first_t, mid_t, last_t, count_text)
 }
 
-#[allow(dead_code)]
-pub fn build_detailed_chart_meta(
-    samples: &[LatencySample],
-    show_wan: bool,
-    warn_local: f64,
-    warn_wan: f64,
-) -> (f64, String, String, String, String, String, String) {
-    let mut max = if show_wan { warn_wan.max(30.0) } else { warn_local.max(30.0) };
-    for s in samples {
-        if let Some(l) = s.local_ms {
-            if l > max {
-                max = l;
-            }
-        }
-        if show_wan {
-            if let Some(w) = s.internet_ms {
-                if w > max {
-                    max = w;
-                }
-            }
-        }
-    }
-    let ceil = (max * 1.15).ceil().max(20.0);
-    let mid_label = format!("{:.0} ms", (ceil * 0.5).round());
-    let max_label = format!("{:.0} ms", ceil);
-    let first_t = samples.first().map(|s| format_clock_time(s.ts)).unwrap_or_default();
-    let mid_t = if samples.len() >= 2 {
-        format_clock_time(samples[samples.len() / 2].ts)
-    } else {
-        String::new()
-    };
-    let last_t = samples.last().map(|s| format_clock_time(s.ts)).unwrap_or_default();
-    let count_text = format!("{} muestras", samples.len());
-    (ceil, mid_label, max_label, first_t, mid_t, last_t, count_text)
-}
-
 pub fn series_max_ms(samples: &[LatencySample], use_external: bool) -> f64 {
     let mut max = if use_external { 40.0_f64 } else { 20.0_f64 };
     for s in samples {
@@ -2755,24 +2568,6 @@ pub fn series_max_ms(samples: &[LatencySample], use_external: bool) -> f64 {
         if let Some(ms) = v {
             if ms > max {
                 max = ms;
-            }
-        }
-    }
-    (max * 1.15).ceil()
-}
-
-#[allow(dead_code)]
-pub fn history_max_ms(samples: &[LatencySample]) -> f64 {
-    let mut max = 30.0_f64;
-    for s in samples {
-        if let Some(l) = s.local_ms {
-            if l > max {
-                max = l;
-            }
-        }
-        if let Some(w) = s.internet_ms {
-            if w > max {
-                max = w;
             }
         }
     }
@@ -3331,7 +3126,7 @@ mod tests {
     fn loss_bars_and_dashed_bezier_and_toast_prune() {
         let st = create_initial_state();
         let patio = st.devices.iter().find(|d| d.id == "dev-ap-patio").unwrap();
-        let bars = build_loss_bars_path(&patio.history, 240.0, 56.0, 14.0);
+        let bars = build_loss_bars_path_for(&patio.history, false, 240.0, 56.0, 14.0);
         assert!(bars.contains('Z'));
 
         let bez = build_dashed_bezier_commands(100.0, 80.0, 220.0, 200.0);

@@ -8,7 +8,7 @@ mod ssh_client;
 mod win_platform;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -49,6 +49,9 @@ pub struct AppRuntime {
     pub poll_manual_pending: bool,
     pub ssh_worker: Option<ssh_client::SshWorker>,
     pub host_key_mismatches: HashMap<String, HostKeyMismatch>,
+    pub ssh_test_seq: u64,
+    pub active_ssh_test_id: Option<u64>,
+    pub saved_win_profiles: HashSet<String>,
 }
 
 impl AppRuntime {
@@ -68,7 +71,7 @@ impl AppRuntime {
             ts: backend::now_ms(),
         }];
 
-        Self {
+        let mut rt = Self {
             state,
             secrets: backend::SessionSecrets::default(),
             rng: backend::Rng::new(backend::now_ms() as u64 ^ 0xA5A5_5A5A),
@@ -88,6 +91,20 @@ impl AppRuntime {
             poll_manual_pending: false,
             ssh_worker: None,
             host_key_mismatches: HashMap::new(),
+            ssh_test_seq: 0,
+            active_ssh_test_id: None,
+            saved_win_profiles: HashSet::new(),
+        };
+        rt.refresh_saved_win_profiles();
+        rt
+    }
+
+    pub fn refresh_saved_win_profiles(&mut self) {
+        self.saved_win_profiles.clear();
+        for p in &self.state.credential_profiles {
+            if backend::has_profile_saved_in_windows(p) {
+                self.saved_win_profiles.insert(p.id.clone());
+            }
         }
     }
 
@@ -104,6 +121,14 @@ impl AppRuntime {
             let overflow = self.toasts.len() - 3;
             self.toasts.drain(0..overflow);
         }
+    }
+}
+
+fn ssh_port_for(protocol: ProtocolType, port: u16) -> u16 {
+    if protocol == ProtocolType::Ssh && port > 0 {
+        port
+    } else {
+        22
     }
 }
 
@@ -533,7 +558,6 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
         },
     ));
     ui.set_card_columns_opt(SharedString::from(cols_key(settings.card_columns)));
-    ui.set_effective_columns(backend::effective_card_columns(settings.card_columns, 1012.0) as i32);
     ui.set_card_size(SharedString::from(size_key(settings.card_size)));
 
     // Etiquetas de filtros activos
@@ -652,7 +676,6 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 } else {
                     String::new()
                 }),
-                supports_wan: caps.supports_remote_ping,
                 show_external: ext_active,
                 dual_charts,
                 supports_ssh: caps.supports_ssh_terminal,
@@ -751,7 +774,7 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 .filter(|d| d.credential_profile_id.as_deref() == Some(p.id.as_str()))
                 .count();
             let has_sec = rt.secrets.has_profile_secret(&p.id);
-            let saved_win = backend::has_profile_saved_in_windows(p);
+            let saved_win = rt.saved_win_profiles.contains(&p.id);
             CredProfileItem {
                 id: SharedString::from(p.id.as_str()),
                 name: SharedString::from(p.name.as_str()),
@@ -1010,11 +1033,6 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
             } else {
                 format!("Local ({}) desde este equipo", method)
             };
-            let ext_checked_txt = d
-                .metrics
-                .external_last_checked_ts
-                .map(|ts| backend::format_relative_time(ts, now))
-                .unwrap_or_else(|| "—".to_string());
             ui.set_inspector(InspectorData {
                 visible: true,
                 id: SharedString::from(d.id.as_str()),
@@ -1055,7 +1073,6 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 } else {
                     String::new()
                 }),
-                supports_wan: caps.supports_remote_ping,
                 show_external: ext_active,
                 dual_charts,
                 supports_ssh: caps.supports_ssh_terminal,
@@ -1068,7 +1085,6 @@ pub fn sync_ui_from_state(ui: &AppWindow, rt: &AppRuntime) {
                 external_status_label: SharedString::from(backend::external_status_label(
                     d.metrics.external_status,
                 )),
-                external_last_checked_text: SharedString::from(ext_checked_txt),
                 dns_info_text: SharedString::from(dns_info),
                 probe_origin_text: SharedString::from(origin),
                 jitter_text: SharedString::from(format!("{:.1} ms", d.metrics.jitter_ms)),
@@ -1646,39 +1662,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
-        ui.on_filter_group_changed(move |g| {
-            let mut r = rt.borrow_mut();
-            r.filter.group_id = g.to_string();
-            if let Some(u) = w.upgrade() {
-                sync_ui_from_state(&u, &r);
-            }
-        });
-    }
-    {
-        let rt = rt.clone();
-        let w = weak_ui.clone();
-        ui.on_filter_status_changed(move |s| {
-            let mut r = rt.borrow_mut();
-            r.filter.status = s.to_string();
-            if let Some(u) = w.upgrade() {
-                sync_ui_from_state(&u, &r);
-            }
-        });
-    }
-    {
-        let rt = rt.clone();
-        let w = weak_ui.clone();
-        ui.on_filter_type_changed(move |t| {
-            let mut r = rt.borrow_mut();
-            r.filter.device_type = t.to_string();
-            if let Some(u) = w.upgrade() {
-                sync_ui_from_state(&u, &r);
-            }
-        });
-    }
-    {
-        let rt = rt.clone();
-        let w = weak_ui.clone();
         ui.on_reset_filters(move || {
             let mut r = rt.borrow_mut();
             r.filter = DeviceFilter::default();
@@ -1753,29 +1736,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 sync_ui_from_state(&u, &r);
             }
             refresh_tray(&r);
-        });
-    }
-    {
-        let rt = rt.clone();
-        let w = weak_ui.clone();
-        ui.on_assign_profile_to_group(move |gid, pid| {
-            let mut r = rt.borrow_mut();
-            match backend::assign_profile_to_group(&mut r.state, gid.as_str(), pid.as_str()) {
-                Ok(cnt) => {
-                    r.push_toast(
-                        EventSeverity::Info,
-                        "Perfil asignado".into(),
-                        format!("{} equipos actualizados.", cnt),
-                    );
-                    backend::save_state(&r.state);
-                }
-                Err(err) => {
-                    r.push_toast(EventSeverity::Warning, "Error al asignar".into(), err);
-                }
-            }
-            if let Some(u) = w.upgrade() {
-                sync_ui_from_state(&u, &r);
-            }
         });
     }
     {
@@ -1995,6 +1955,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if r.selected_device_id.as_deref() == Some(id.as_str()) {
                 r.selected_device_id = None;
             }
+            if r.terminal_device_id.as_deref() == Some(id.as_str()) {
+                r.terminal_device_id = r
+                    .state
+                    .devices
+                    .iter()
+                    .find(|d| backend::get_element_capabilities(d.device_type).supports_ssh_terminal)
+                    .or_else(|| r.state.devices.first())
+                    .map(|d| d.id.clone());
+            }
             r.push_toast(
                 EventSeverity::Info,
                 "Equipo eliminado".into(),
@@ -2015,6 +1984,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_open_create_device(move || {
             let mut r = rt.borrow_mut();
             r.editing_device_id = None;
+            r.active_ssh_test_id = None;
             let def_grp = r
                 .state
                 .groups
@@ -2084,6 +2054,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut r = rt.borrow_mut();
             if let Some(d) = r.state.devices.iter().find(|x| x.id == id.as_str()).cloned() {
                 r.editing_device_id = Some(d.id.clone());
+                r.active_ssh_test_id = None;
                 let glbl = r
                     .state
                     .groups
@@ -2174,7 +2145,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 u.set_device_modal_open(false);
             }
-            rt.borrow_mut().editing_device_id = None;
+            let mut r = rt.borrow_mut();
+            r.editing_device_id = None;
+            r.active_ssh_test_id = None;
         });
     }
     {
@@ -2253,8 +2226,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut rng = backend::Rng::new(backend::now_ms() as u64);
             let is_edit = r.editing_device_id.is_some();
             let res = if let Some(edit_id) = r.editing_device_id.clone() {
-                backend::update_device(&mut r.state, &mut secrets, &edit_id, input)
-                    .map(|_| edit_id)
+                let target_changed = r
+                    .state
+                    .devices
+                    .iter()
+                    .find(|d| d.id == edit_id)
+                    .map(|d| {
+                        d.host != input.host || d.port != input.port || d.protocol != input.protocol
+                    })
+                    .unwrap_or(false);
+                let out = backend::update_device(&mut r.state, &mut secrets, &edit_id, input)
+                    .map(|_| edit_id.clone());
+                if out.is_ok() && target_changed {
+                    r.host_key_mismatches.remove(&edit_id);
+                }
+                out
             } else {
                 backend::add_device(&mut r.state, &mut secrets, input, &mut rng)
             };
@@ -2421,6 +2407,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.secrets = secrets;
             match res {
                 Ok(()) => {
+                    r.refresh_saved_win_profiles();
                     u.set_prof_edit_id("".into());
                     u.set_prof_name("".into());
                     u.set_prof_username("".into());
@@ -2458,6 +2445,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut secrets = std::mem::take(&mut r.secrets);
             backend::delete_credential_profile(&mut r.state, &mut secrets, pid.as_str());
             r.secrets = secrets;
+            r.refresh_saved_win_profiles();
             r.push_toast(
                 EventSeverity::Info,
                 "Perfil eliminado".into(),
@@ -2480,6 +2468,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut secrets = std::mem::take(&mut r.secrets);
             backend::forget_profile_secret(&mut r.state, &mut secrets, pid.as_str());
             r.secrets = secrets;
+            r.refresh_saved_win_profiles();
             r.push_toast(
                 EventSeverity::Info,
                 "Contraseña olvidada".into(),
@@ -2517,19 +2506,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let w = weak_ui.clone();
         ui.on_test_ssh_connection(move || {
             let Some(u) = w.upgrade() else { return };
-            let r = rt.borrow();
+            let mut r = rt.borrow_mut();
             match resolve_form_ssh_target(&u, &r) {
                 Ok((dt, host, port, creds)) => {
-                    if let Some(worker) = r.ssh_worker.as_ref() {
+                    if r.ssh_worker.is_some() {
+                        r.ssh_test_seq += 1;
+                        let req_id = r.ssh_test_seq;
+                        let dev_id = r.editing_device_id.clone();
+                        r.active_ssh_test_id = Some(req_id);
                         u.set_form_ssh_testing(true);
                         u.set_form_ssh_test_ok(false);
                         u.set_form_ssh_test_msg("Conectando por SSH…".into());
-                        worker.submit(SshTask::TestConnection {
-                            device_type: dt,
-                            host,
-                            port,
-                            creds,
-                        });
+                        if let Some(worker) = r.ssh_worker.as_ref() {
+                            worker.submit(SshTask::TestConnection {
+                                request_id: req_id,
+                                device_id: dev_id,
+                                device_type: dt,
+                                host,
+                                port,
+                                creds,
+                            });
+                        }
                     } else {
                         u.set_form_ssh_test_ok(false);
                         u.set_form_ssh_test_msg("Motor SSH no disponible.".into());
@@ -2655,17 +2652,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
-        ui.on_select_terminal_device(move |id| {
-            let mut r = rt.borrow_mut();
-            r.terminal_device_id = Some(id.to_string());
-            if let Some(u) = w.upgrade() {
-                sync_ui_from_state(&u, &r);
-            }
-        });
-    }
-    {
-        let rt = rt.clone();
-        let w = weak_ui.clone();
         ui.on_clear_terminal(move || {
             let mut r = rt.borrow_mut();
             r.terminal_lines.clear();
@@ -2724,7 +2710,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ) {
                             Ok(creds) => {
                                 if let Some(worker) = r.ssh_worker.as_ref() {
-                                    let port = if dev.port > 0 { dev.port } else { 22 };
+                                    let port = ssh_port_for(dev.protocol, dev.port);
                                     worker.submit(SshTask::ExecCommand {
                                         device_id: dev.id.clone(),
                                         host: dev.host.clone(),
@@ -2807,18 +2793,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let rt = rt.clone();
         let w = weak_ui.clone();
-        ui.on_set_default_wan_target(move |t| {
-            let mut r = rt.borrow_mut();
-            r.state.settings.default_internet_target = t.to_string();
-            backend::save_state(&r.state);
-            if let Some(u) = w.upgrade() {
-                sync_ui_from_state(&u, &r);
-            }
-        });
-    }
-    {
-        let rt = rt.clone();
-        let w = weak_ui.clone();
         ui.on_save_global_thresholds(move |local_str, wan_str| {
             let mut r = rt.borrow_mut();
             let l = local_str
@@ -2885,6 +2859,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         r.state = imported;
                         r.selected_device_id = None;
                         r.secrets = backend::SessionSecrets::default();
+                        r.host_key_mismatches.clear();
+                        r.active_ssh_test_id = None;
+                        r.refresh_saved_win_profiles();
                         let dev_count = r.state.devices.len();
                         r.push_toast(
                             EventSeverity::Recovery,
@@ -2958,6 +2935,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.state.settings.simulation_mode = true;
             r.selected_device_id = None;
             r.secrets = backend::SessionSecrets::default();
+            r.host_key_mismatches.clear();
+            r.last_ssh_poll_ms = 0;
+            r.active_ssh_test_id = None;
+            r.refresh_saved_win_profiles();
             r.filter = DeviceFilter::default();
             r.push_toast(
                 EventSeverity::Info,
@@ -3094,20 +3075,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         refresh_needed = true;
                     }
                     SshReply::Test(res) => {
-                        if let Some(u) = w.upgrade() {
-                            u.set_form_ssh_testing(false);
-                            u.set_form_ssh_test_ok(res.ok);
-                            u.set_form_ssh_test_msg(SharedString::from(res.message));
-                        }
-                        if let Some(edit_id) = r.editing_device_id.clone() {
+                        let is_active = r.active_ssh_test_id == Some(res.request_id);
+                        if let Some(target_id) = res.device_id.clone() {
                             if let Some(mm) = res.host_key_mismatch {
-                                r.host_key_mismatches.insert(edit_id.clone(), mm);
+                                r.host_key_mismatches.insert(target_id.clone(), mm);
                             } else if res.ok {
-                                r.host_key_mismatches.remove(&edit_id);
+                                r.host_key_mismatches.remove(&target_id);
                                 if !res.interfaces.is_empty() {
-                                    backend::apply_ssh_interfaces(&mut r.state, &edit_id, &res.interfaces);
+                                    backend::apply_ssh_interfaces(
+                                        &mut r.state,
+                                        &target_id,
+                                        &res.interfaces,
+                                    );
                                 }
-                                if let Some(dev) = r.state.devices.iter_mut().find(|d| d.id == edit_id) {
+                                if let Some(dev) =
+                                    r.state.devices.iter_mut().find(|d| d.id == target_id)
+                                {
                                     if let Some(m) = res.model {
                                         dev.model = m;
                                     }
@@ -3118,7 +3101,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 backend::save_state(&r.state);
                             }
                         }
-                        dirty = true;
+                        if is_active {
+                            r.active_ssh_test_id = None;
+                            if let Some(u) = w.upgrade() {
+                                u.set_form_ssh_testing(false);
+                                u.set_form_ssh_test_ok(res.ok);
+                                u.set_form_ssh_test_msg(SharedString::from(res.message));
+                            }
+                            dirty = true;
+                        }
                     }
                     SshReply::Interfaces(res) => {
                         if let Some(u) = w.upgrade() {
@@ -3358,8 +3349,9 @@ fn resolve_form_ssh_target(
         return Err("Escribe la dirección IP o dominio primero.".to_string());
     }
     let dt = parse_device_type(u.get_form_type_id().as_str());
+    let proto = parse_protocol(u.get_form_protocol_id().as_str());
     let port_raw = u.get_form_port().trim().parse::<u16>().unwrap_or(0);
-    let port = if port_raw > 0 { port_raw } else { 22 };
+    let port = ssh_port_for(proto, port_raw);
     let legacy_algos = u.get_form_ssh_legacy_algos();
     let cmode = u.get_form_cred_mode().to_string();
     let (username, password) = match cmode.as_str() {
@@ -3462,7 +3454,7 @@ fn start_real_ssh_poll_wave(rt: &mut AppRuntime, only_device_id: Option<&str>) -
         let remote_on = backend::effective_remote_ping_enabled(d);
         match backend::resolve_ssh_credentials(d, &rt.state.credential_profiles, &rt.secrets) {
             Ok(creds) => {
-                let port = if d.port > 0 { d.port } else { 22 };
+                let port = ssh_port_for(d.protocol, d.port);
                 tasks.push(SshTask::PollDevice {
                     device_id: d.id.clone(),
                     device_type: d.device_type,

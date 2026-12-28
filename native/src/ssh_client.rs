@@ -55,6 +55,7 @@ pub enum HostKeyCheck {
 }
 
 impl KnownHostsStore {
+    #[cfg(test)]
     pub fn in_memory() -> Self {
         Self {
             entries: HashMap::new(),
@@ -876,6 +877,8 @@ async fn handle_poll_device(
 }
 
 async fn handle_test_connection(
+    request_id: u64,
+    device_id: Option<String>,
     device_type: DeviceType,
     host: String,
     port: u16,
@@ -891,6 +894,8 @@ async fn handle_test_connection(
                 _ => None,
             };
             return SshTestResult {
+                request_id,
+                device_id,
                 ok: false,
                 message: msg,
                 model: None,
@@ -938,6 +943,8 @@ async fn handle_test_connection(
     };
 
     SshTestResult {
+        request_id,
+        device_id,
         ok: true,
         message: label,
         model,
@@ -1120,6 +1127,8 @@ impl SshWorker {
                             });
                         }
                         SshTask::TestConnection {
+                            request_id,
+                            device_id,
                             device_type,
                             host,
                             port,
@@ -1129,9 +1138,16 @@ impl SshWorker {
                                 let Ok(_permit) = sem_c.acquire().await else {
                                     return;
                                 };
-                                let res =
-                                    handle_test_connection(device_type, host, port, creds, kh)
-                                        .await;
+                                let res = handle_test_connection(
+                                    request_id,
+                                    device_id,
+                                    device_type,
+                                    host,
+                                    port,
+                                    creds,
+                                    kh,
+                                )
+                                .await;
                                 let _ = rtx.send(SshReply::Test(res));
                             });
                         }

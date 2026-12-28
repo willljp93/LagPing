@@ -634,7 +634,6 @@ export component AppWindow inherits Window {
     in-out property <string> text-size: "normal";
     in-out property <string> dashboard-view-mode: "cards";
     in-out property <string> card-columns-opt: "auto";
-    in-out property <int> effective-columns: 3;
     in-out property <string> card-size: "standard";
     in-out property <bool> layout-popover-open: false;
 
@@ -647,7 +646,6 @@ export component AppWindow inherits Window {
     in-out property <string> selected-status-filter-label: "Todos";
     in-out property <string> selected-type-filter: "all";
     in-out property <string> selected-type-filter-label: "Todos";
-    in-out property <string> batch-profile-id: "";
     in-out property <string> batch-profile-label: "Asignar perfil";
     in-out property <string> selected-event-severity: "all";
 
@@ -776,14 +774,10 @@ export component AppWindow inherits Window {
     callback set-card-columns(string);
     callback set-card-size(string);
     callback search-changed(string);
-    callback filter-group-changed(string);
-    callback filter-status-changed(string);
-    callback filter-type-changed(string);
     callback reset-filters();
     callback poll-now(string);
     callback poll-group(string);
     callback set-group-paused(string, bool);
-    callback assign-profile-to-group(string, string);
     callback toggle-monitoring();
     callback test-alert();
     callback dismiss-toast(string);
@@ -797,7 +791,6 @@ export component AppWindow inherits Window {
     callback set-fault-mode(string, string);
     callback delete-device-confirmed(string);
     callback open-terminal-for(string);
-    callback select-terminal-device(string);
     callback run-terminal-cmd(string);
     callback clear-terminal();
     callback event-filter-changed(string);
@@ -819,7 +812,6 @@ export component AppWindow inherits Window {
     callback set-poll-interval(int);
     callback set-ssh-interval(int);
     callback set-simulation-mode(bool);
-    callback set-default-wan-target(string);
     callback save-global-thresholds(string, string);
     callback export-json();
     callback import-json();
