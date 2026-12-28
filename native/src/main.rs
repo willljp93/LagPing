@@ -1960,7 +1960,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .state
                     .devices
                     .iter()
-                    .find(|d| backend::get_element_capabilities(d.device_type).supports_ssh_terminal)
+                    .find(|d| backend::element_capabilities(d.device_type).supports_ssh_terminal)
                     .or_else(|| r.state.devices.first())
                     .map(|d| d.id.clone());
             }
