@@ -182,3 +182,27 @@ pub fn run_snapshots(output_dir: &Path) -> Result<(), String> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_smoke_renders_png() {
+        let dir = std::env::temp_dir().join(format!("lagping_snap_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        run_snapshots(&dir).expect("run_snapshots debe generar todas las capturas PNG");
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .expect("debe existir la carpeta de capturas")
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("png"))
+            .collect();
+        assert_eq!(entries.len(), 14, "Se esperaban 14 capturas PNG");
+        for ent in &entries {
+            let meta = ent.metadata().unwrap();
+            assert!(meta.len() > 1000, "PNG vacío: {:?}", ent.path());
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+

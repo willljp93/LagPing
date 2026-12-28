@@ -1220,7 +1220,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .get(pos + 1)
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("screenshots"));
-        snapshot::run_snapshots(&out_dir)?;
+        let _ = fs::create_dir_all(&out_dir);
+        let err_path = out_dir.join("snapshot_error.txt");
+        let _ = fs::remove_file(&err_path);
+        let err_path_panic = err_path.clone();
+        std::panic::set_hook(Box::new(move |info| {
+            let msg = format!("PANIC en --snapshot: {}", info);
+            eprintln!("{}", msg);
+            let _ = fs::write(&err_path_panic, &msg);
+        }));
+        if let Err(err) = snapshot::run_snapshots(&out_dir) {
+            let msg = format!("ERROR en --snapshot: {}", err);
+            eprintln!("{}", msg);
+            let _ = fs::write(&err_path, &msg);
+            std::process::exit(1);
+        }
         return Ok(());
     }
 

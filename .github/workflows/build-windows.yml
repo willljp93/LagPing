@@ -47,12 +47,24 @@ jobs:
       - name: Compilar ejecutable release (lagping.exe)
         run: cargo build --release --manifest-path native/Cargo.toml
 
-      - name: Generar 10 capturas PNG (5 vistas × oscuro y claro)
+      - name: Generar 14 capturas PNG (5 vistas + modal + inspector × oscuro y claro)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path artifacts/screenshots | Out-Null
-          & native/target/release/lagping.exe --snapshot artifacts/screenshots
-          Get-ChildItem artifacts/screenshots | Select-Object Name, Length
+          $proc = Start-Process -FilePath "native/target/release/lagping.exe" -ArgumentList "--snapshot", "artifacts/screenshots" -NoNewWindow -Wait -PassThru
+          if (Test-Path "artifacts/screenshots/snapshot_error.txt") {
+            Get-Content "artifacts/screenshots/snapshot_error.txt"
+          }
+          if ($proc.ExitCode -ne 0) {
+            Write-Error "lagping.exe --snapshot terminó con código $($proc.ExitCode)"
+            exit $proc.ExitCode
+          }
+          $pngs = Get-ChildItem "artifacts/screenshots/*.png" -ErrorAction SilentlyContinue
+          $pngs | Select-Object Name, Length
+          if (-not $pngs -or $pngs.Count -eq 0) {
+            Write-Error "No se generaron archivos PNG en artifacts/screenshots"
+            exit 1
+          }
 
       - name: Compilar instalador Windows (Inno Setup)
         shell: pwsh
