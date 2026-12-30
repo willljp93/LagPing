@@ -1,4 +1,4 @@
-// Motor SSH real integrado en Rust (russh + ring, sin OpenSSL) para MikroTik y Ubiquiti.
+// Motor SSH real integrado en Rust (russh + ring + rsa, sin OpenSSL) para MikroTik y Ubiquiti.
 // Incluye verificación TOFU de huellas (known_hosts.json), validación estricta anti-inyección,
 // parsers tolerantes para RouterOS v6/v7 y airOS/UniFi, y ejecución asíncrona en hilo de fondo.
 
@@ -670,11 +670,11 @@ async fn exec_remote(session: &client::Handle<TofuHandler>, command: &str) -> Re
         let mut channel = session
             .channel_open_session()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| friendly_ssh_message(&e.to_string(), false))?;
         channel
             .exec(true, command)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| friendly_ssh_message(&e.to_string(), false))?;
 
         let mut buf: Vec<u8> = Vec::new();
         while let Some(msg) = channel.wait().await {
@@ -700,7 +700,118 @@ async fn exec_remote(session: &client::Handle<TofuHandler>, command: &str) -> Re
     }
 }
 
-fn friendly_conn_error(err: &SshConnError) -> (ExternalCheckStatus, String) {
+pub fn friendly_ssh_message(raw: &str, legacy_algos: bool) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "Error desconocido al conectar por SSH.".to_string();
+    }
+    let lower = trimmed.to_ascii_lowercase();
+
+    if lower.contains("wrong server signature")
+        || lower.contains("wrongserversig")
+        || lower.contains("invalid signature")
+    {
+        return if legacy_algos {
+            "Firma SSH del equipo no verificada (posible clave RSA de 1024 bits o firmware muy antiguo). Regenera la clave SSH del equipo (Ed25519 / RSA 2048+) o actualiza su firmware."
+                .to_string()
+        } else {
+            "Firma SSH del equipo no verificada (frecuente con claves RSA antiguas). Activa «Permitir algoritmos SSH antiguos» en la edición del equipo o regenera su clave SSH (Ed25519 / RSA 2048+)."
+                .to_string()
+        };
+    }
+
+    if lower.contains("no common")
+        || lower.contains("no matching")
+        || lower.contains("could not agree")
+        || lower.contains("mismatch")
+        || ((lower.contains("algorithm") || lower.contains("negotiation"))
+            && (lower.contains("kex")
+                || lower.contains("cipher")
+                || lower.contains("mac")
+                || lower.contains("host key")
+                || lower.contains("signature")))
+    {
+        return if legacy_algos {
+            "Sin algoritmos SSH en común ni en modo compatible. Actualiza el firmware del equipo o habilita Ed25519 / RSA-SHA2."
+                .to_string()
+        } else {
+            "Sin algoritmos SSH en común con el equipo. Activa «Permitir algoritmos SSH antiguos» e inténtalo de nuevo."
+                .to_string()
+        };
+    }
+
+    if lower.contains("unknown key")
+        || lower.contains("unsupported key")
+        || lower.contains("unsupported algorithm")
+        || lower.contains("unsupported signature")
+    {
+        return if legacy_algos {
+            "Tipo de clave o firma SSH no compatible con este cliente. Regenera la clave SSH del equipo a Ed25519 o RSA 2048+."
+                .to_string()
+        } else {
+            "Tipo de clave o firma SSH no compatible. Prueba activar «Permitir algoritmos SSH antiguos» o regenera la clave SSH del equipo."
+                .to_string()
+        };
+    }
+
+    if lower.contains("connection refused") || lower.contains("os error 10061") {
+        return "Conexión rechazada en el puerto SSH. Verifica que el servicio SSH esté activo y que el puerto sea correcto."
+            .to_string();
+    }
+
+    if lower.contains("timed out") || lower.contains("timeout") || lower.contains("os error 10060") {
+        return "Tiempo de espera SSH agotado. Verifica que el equipo responda en la red y que el puerto SSH no esté bloqueado."
+            .to_string();
+    }
+
+    if lower.contains("host unreachable")
+        || lower.contains("network unreachable")
+        || lower.contains("no route")
+        || lower.contains("os error 10051")
+        || lower.contains("os error 10065")
+    {
+        return "No hay ruta de red hacia el equipo o está inaccesible.".to_string();
+    }
+
+    if lower.contains("connection reset")
+        || lower.contains("broken pipe")
+        || lower.contains("unexpected eof")
+        || lower.contains("eof")
+        || lower.contains("disconnected")
+        || lower.contains("os error 10054")
+    {
+        return "El equipo cerró la conexión SSH antes de completarla. Puede estar saturado, filtrando la IP o rechazando el saludo SSH."
+            .to_string();
+    }
+
+    if lower.contains("authentication")
+        || lower.contains("permission denied")
+        || lower.contains("auth failed")
+    {
+        return "Usuario o contraseña SSH rechazados por el equipo.".to_string();
+    }
+
+    if lower.contains("failed to lookup")
+        || lower.contains("no such host")
+        || lower.contains("getaddrinfo")
+        || lower.contains("dns")
+    {
+        return "No se pudo resolver la dirección o nombre del equipo.".to_string();
+    }
+
+    if lower.contains("invalid port") || lower.contains("invalid address") {
+        return "Dirección IP o puerto SSH no válidos.".to_string();
+    }
+
+    if lower.contains("channel") || lower.contains("exec failed") {
+        return "El equipo no permitió abrir una sesión de comandos SSH (verifica los permisos del usuario)."
+            .to_string();
+    }
+
+    format!("Error SSH: {}", trimmed)
+}
+
+fn friendly_conn_error(err: &SshConnError, legacy_algos: bool) -> (ExternalCheckStatus, String) {
     match err {
         SshConnError::HostKeyChanged(_) => (
             ExternalCheckStatus::HostKeyChanged,
@@ -714,10 +825,18 @@ fn friendly_conn_error(err: &SshConnError) -> (ExternalCheckStatus, String) {
             ExternalCheckStatus::SshTimeout,
             "Tiempo de espera SSH agotado.".to_string(),
         ),
-        SshConnError::Other(msg) => (
-            ExternalCheckStatus::SshTimeout,
-            format!("Error SSH: {}", msg),
-        ),
+        SshConnError::Other(msg) => {
+            let lower = msg.to_ascii_lowercase();
+            let status = if lower.contains("authentication")
+                || lower.contains("permission denied")
+                || lower.contains("auth failed")
+            {
+                ExternalCheckStatus::AuthError
+            } else {
+                ExternalCheckStatus::SshTimeout
+            };
+            (status, friendly_ssh_message(msg, legacy_algos))
+        }
     }
 }
 
@@ -736,7 +855,7 @@ async fn handle_poll_device(
     let session = match connect_and_auth(&host, port, &creds, known_hosts).await {
         Ok(s) => s,
         Err(err) => {
-            let (status, detail) = friendly_conn_error(&err);
+            let (status, detail) = friendly_conn_error(&err, creds.legacy_algos);
             let mm = match err {
                 SshConnError::HostKeyChanged(m) => Some(m),
                 _ => None,
@@ -888,7 +1007,7 @@ async fn handle_test_connection(
     let session = match connect_and_auth(&host, port, &creds, known_hosts).await {
         Ok(s) => s,
         Err(err) => {
-            let (_, msg) = friendly_conn_error(&err);
+            let (_, msg) = friendly_conn_error(&err, creds.legacy_algos);
             let mm = match err {
                 SshConnError::HostKeyChanged(m) => Some(m),
                 _ => None,
@@ -964,7 +1083,7 @@ async fn handle_detect_interfaces(
     let session = match connect_and_auth(&host, port, &creds, known_hosts).await {
         Ok(s) => s,
         Err(err) => {
-            let (_, msg) = friendly_conn_error(&err);
+            let (_, msg) = friendly_conn_error(&err, creds.legacy_algos);
             let mm = match err {
                 SshConnError::HostKeyChanged(m) => Some(m),
                 _ => None,
@@ -1016,7 +1135,7 @@ async fn handle_exec_command(
     let session = match connect_and_auth(&host, port, &creds, known_hosts).await {
         Ok(s) => s,
         Err(err) => {
-            let (_, msg) = friendly_conn_error(&err);
+            let (_, msg) = friendly_conn_error(&err, creds.legacy_algos);
             let mm = match err {
                 SshConnError::HostKeyChanged(m) => Some(m),
                 _ => None,
@@ -1303,5 +1422,30 @@ mod tests {
         assert_eq!(m.as_deref(), Some("LiteBeam 5AC"));
         assert_eq!(fw.as_deref(), Some("WA.v8.7.11"));
         assert_eq!(up.as_deref(), Some("1d 1h 1m"));
+    }
+
+    #[test]
+    fn friendly_ssh_messages_translate_common_errors() {
+        let sig_modern = friendly_ssh_message("Wrong server signature", false);
+        assert!(sig_modern.contains("Permitir algoritmos SSH antiguos"));
+
+        let sig_legacy = friendly_ssh_message("Wrong server signature", true);
+        assert!(sig_legacy.contains("1024 bits"));
+
+        let refused = friendly_ssh_message("connection refused (os error 10061)", false);
+        assert!(refused.contains("puerto SSH"));
+
+        let auth = friendly_ssh_message("Permission denied", false);
+        assert!(auth.contains("rechazados"));
+
+        let (st, msg) = friendly_conn_error(&SshConnError::Other("Authentication failed".into()), false);
+        assert_eq!(st, ExternalCheckStatus::AuthError);
+        assert!(msg.contains("rechazados"));
+
+        let eof = friendly_ssh_message("unexpected EOF during handshake", false);
+        assert!(eof.contains("cerró la conexión"));
+
+        let kex = friendly_ssh_message("No common kex algorithm", false);
+        assert!(kex.contains("algoritmos SSH en común"));
     }
 }
