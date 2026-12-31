@@ -1675,8 +1675,8 @@ export component AppWindow inherits Window {
                                         Flickable {
                                             width: parent.width;
                                             height: parent.height;
-                                            viewport-width: max(self.width, 920px);
-                                            viewport-height: parent.height;
+                                            content-width: max(self.width, 920px);
+                                            content-height: parent.height;
                                             interactive: self.width < 920px;
 
                                             VerticalLayout {

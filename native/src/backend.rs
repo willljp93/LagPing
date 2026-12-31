@@ -3769,6 +3769,7 @@ mod tests {
         st.devices.clear();
         let mut secrets = SessionSecrets::default();
         let mut rng = Rng::new(99);
+        let group_id = st.groups[0].id.clone();
         let id = add_device(
             &mut st,
             &mut secrets,
@@ -3776,7 +3777,7 @@ mod tests {
                 name: "MK Real".into(),
                 host: "10.0.0.1".into(),
                 device_type: DeviceType::Mikrotik,
-                group_id: st.groups[0].id.clone(),
+                group_id,
                 parent_id: None,
                 protocol: ProtocolType::Ssh,
                 port: 22,

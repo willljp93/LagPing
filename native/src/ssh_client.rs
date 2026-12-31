@@ -682,7 +682,7 @@ async fn connect_and_auth(
 
     let auth_res = timeout(
         SSH_AUTH_TIMEOUT,
-        session.authenticate_password(&creds.username, &creds.password),
+        session.authenticate_password(&creds.username, creds.password.as_str()),
     )
     .await;
     match auth_res {

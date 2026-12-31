@@ -3618,9 +3618,9 @@ fn resolve_form_ssh_target(
 }
 
 fn start_real_ssh_poll_wave(rt: &mut AppRuntime, only_device_id: Option<&str>) -> usize {
-    let Some(worker) = rt.ssh_worker.as_ref() else {
+    if rt.ssh_worker.is_none() {
         return 0;
-    };
+    }
     let now = backend::now_ms();
     if only_device_id.is_none() {
         rt.last_ssh_poll_ms = now;

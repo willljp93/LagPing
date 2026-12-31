@@ -1,0 +1,749 @@
+﻿2026-12-31T15:54:12.3001613Z Current runner version: '2.338.2'
+2026-12-31T15:54:12.3028294Z ##[group]Runner Image Provisioner
+2026-12-31T15:54:12.3029104Z Hosted Compute Agent
+2026-12-31T15:54:12.3029688Z Version: 20261207.648
+2026-12-31T15:54:12.3030267Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-31T15:54:12.3030943Z Build Date: 2026-12-07T12:11:09Z
+2026-12-31T15:54:12.3031631Z Worker ID: {b4ed2de4-9c8a-4882-a2d1-80a9277af9a9}
+2026-12-31T15:54:12.3032363Z Region: eastus
+2026-12-31T15:54:12.3032838Z Cloud: Azure
+2026-12-31T15:54:12.3033292Z ##[endgroup]
+2026-12-31T15:54:12.3034617Z ##[group]Operating System
+2026-12-31T15:54:12.3035230Z Microsoft Windows Server 2025
+2026-12-31T15:54:12.3035788Z 10.0.26100
+2026-12-31T15:54:12.3036258Z Datacenter
+2026-12-31T15:54:12.3036707Z ##[endgroup]
+2026-12-31T15:54:12.3037443Z ##[group]Runner Image
+2026-12-31T15:54:12.3038609Z Image: windows-2025-vs2026
+2026-12-31T15:54:12.3039903Z Version: 20261213.340.1
+2026-12-31T15:54:12.3042659Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-31T15:54:12.3046087Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-31T15:54:12.3047848Z ##[endgroup]
+2026-12-31T15:54:12.3049851Z ##[group]GITHUB_TOKEN Permissions
+2026-12-31T15:54:12.3052733Z Contents: read
+2026-12-31T15:54:12.3053606Z Metadata: read
+2026-12-31T15:54:12.3054492Z Packages: read
+2026-12-31T15:54:12.3055354Z ##[endgroup]
+2026-12-31T15:54:12.3058206Z Secret source: Actions
+2026-12-31T15:54:12.3059617Z Cache mode: write
+2026-12-31T15:54:12.3060675Z Prepare workflow directory
+2026-12-31T15:54:12.3394166Z Prepare all required actions
+2026-12-31T15:54:12.3466968Z Getting action download info
+2026-12-31T15:54:12.6335582Z Download action repository 'actions/checkout@v6' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-31T15:54:12.8461673Z Download action repository 'actions-rust-lang/setup-rust-toolchain@v1' (SHA:166cdcfd11aee3cb47222f9ddb555ce30ddb9659)
+2026-12-31T15:54:12.9623955Z Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-12-31T15:54:13.1554882Z Download action repository 'actions/setup-python@v6' (SHA:ece7cb06caefa5fff74198d8649806c4678c61a1)
+2026-12-31T15:54:13.2946981Z Download action repository 'actions/upload-artifact@v6' (SHA:b7c566a772e6b6bfb58ed0dc250532a479d7789f)
+2026-12-31T15:54:13.6414977Z Getting action download info
+2026-12-31T15:54:13.7814846Z Download action repository 'Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4' (SHA:c19371144df3bb44fab255c43d04cbc2ab54d1c4)
+2026-12-31T15:54:14.1047879Z Complete job name: Build, Tests, Capturas e Instalador
+2026-12-31T15:54:14.2615214Z ##[group]Run actions/checkout@v6
+2026-12-31T15:54:14.2616235Z with:
+2026-12-31T15:54:14.2616664Z   repository: willljp93/LagPing
+2026-12-31T15:54:14.2621386Z   token: ***
+2026-12-31T15:54:14.2621832Z   ssh-strict: true
+2026-12-31T15:54:14.2622274Z   ssh-user: git
+2026-12-31T15:54:14.2622756Z   persist-credentials: true
+2026-12-31T15:54:14.2623255Z   clean: true
+2026-12-31T15:54:14.2623703Z   sparse-checkout-cone-mode: true
+2026-12-31T15:54:14.2624253Z   fetch-depth: 1
+2026-12-31T15:54:14.2624691Z   fetch-tags: false
+2026-12-31T15:54:14.2625147Z   show-progress: true
+2026-12-31T15:54:14.2625598Z   lfs: false
+2026-12-31T15:54:14.2626007Z   submodules: false
+2026-12-31T15:54:14.2626455Z   set-safe-directory: true
+2026-12-31T15:54:14.2626973Z   allow-unsafe-pr-checkout: false
+2026-12-31T15:54:14.2627781Z ##[endgroup]
+2026-12-31T15:54:14.4153967Z Syncing repository: willljp93/LagPing
+2026-12-31T15:54:14.4156889Z ##[group]Getting Git version info
+2026-12-31T15:54:14.4158236Z Working directory is 'D:\a\LagPing\LagPing'
+2026-12-31T15:54:14.5363702Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-31T15:54:14.8500695Z git version 2.56.1.windows.2
+2026-12-31T15:54:14.8552024Z ##[endgroup]
+2026-12-31T15:54:14.8571706Z Temporarily overriding HOME='D:\a\_temp\f4f90c33-6508-4920-9959-3363236749ea' before making global git config changes
+2026-12-31T15:54:14.8582246Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-31T15:54:14.8584094Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\LagPing\LagPing
+2026-12-31T15:54:14.9258551Z Deleting the contents of 'D:\a\LagPing\LagPing'
+2026-12-31T15:54:14.9265441Z ##[group]Determining repository object format
+2026-12-31T15:54:14.9268742Z ##[endgroup]
+2026-12-31T15:54:14.9270245Z ##[group]Initializing the repository
+2026-12-31T15:54:14.9277560Z [command]"C:\Program Files\Git\bin\git.exe" init D:\a\LagPing\LagPing
+2026-12-31T15:54:15.0139597Z Initialized empty Git repository in D:/a/LagPing/LagPing/.git/
+2026-12-31T15:54:15.0183605Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/willljp93/LagPing
+2026-12-31T15:54:15.0961456Z ##[endgroup]
+2026-12-31T15:54:15.0963256Z ##[group]Disabling automatic garbage collection
+2026-12-31T15:54:15.0970646Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-31T15:54:15.1333720Z ##[endgroup]
+2026-12-31T15:54:15.1336271Z ##[group]Setting up auth
+2026-12-31T15:54:15.1337665Z Removing SSH command configuration
+2026-12-31T15:54:15.1346079Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-31T15:54:15.1707099Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-31T15:54:16.6590627Z Removing HTTP extra header
+2026-12-31T15:54:16.6601938Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-31T15:54:16.6968135Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-31T15:54:17.2527709Z Removing includeIf entries pointing to credentials config files
+2026-12-31T15:54:17.2540626Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-31T15:54:17.2904333Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-31T15:54:17.8282371Z [command]"C:\Program Files\Git\bin\git.exe" config --file D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-31T15:54:17.8700853Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/LagPing/LagPing/.git.path D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T15:54:17.9058645Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T15:54:17.9465800Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T15:54:17.9839151Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T15:54:18.0234284Z ##[endgroup]
+2026-12-31T15:54:18.0234984Z ##[group]Fetching the repository
+2026-12-31T15:54:18.0236894Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +65cdefa5a6d592ac5efb75ab82b766243ced3aef:refs/remotes/origin/main
+2026-12-31T15:54:19.1013605Z From https://github.com/willljp93/LagPing
+2026-12-31T15:54:19.1015880Z  * [new ref]         65cdefa5a6d592ac5efb75ab82b766243ced3aef -> origin/main
+2026-12-31T15:54:19.1075784Z [command]"C:\Program Files\Git\bin\git.exe" branch --list --remote origin/main
+2026-12-31T15:54:19.1535678Z   origin/main
+2026-12-31T15:54:19.1585694Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse refs/remotes/origin/main
+2026-12-31T15:54:19.1960677Z 65cdefa5a6d592ac5efb75ab82b766243ced3aef
+2026-12-31T15:54:19.1992151Z ##[endgroup]
+2026-12-31T15:54:19.1995147Z ##[group]Determining the checkout info
+2026-12-31T15:54:19.1995803Z ##[endgroup]
+2026-12-31T15:54:19.2003725Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-31T15:54:19.2509354Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-31T15:54:19.2862851Z ##[group]Checking out the ref
+2026-12-31T15:54:19.2871068Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force -B main refs/remotes/origin/main
+2026-12-31T15:54:19.3894880Z Switched to a new branch 'main'
+2026-12-31T15:54:19.3976530Z branch 'main' set up to track 'origin/main'.
+2026-12-31T15:54:19.4517152Z ##[endgroup]
+2026-12-31T15:54:19.4526132Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-31T15:54:19.4866155Z 65cdefa5a6d592ac5efb75ab82b766243ced3aef
+2026-12-31T15:54:19.5492910Z ##[group]Run actions-rust-lang/setup-rust-toolchain@v1
+2026-12-31T15:54:19.5493292Z with:
+2026-12-31T15:54:19.5493477Z   toolchain: stable
+2026-12-31T15:54:19.5493683Z   target: x86_64-pc-windows-msvc
+2026-12-31T15:54:19.5493911Z   cache: false
+2026-12-31T15:54:19.5494098Z   cache-on-failure: true
+2026-12-31T15:54:19.5494302Z   cache-bin: true
+2026-12-31T15:54:19.5494492Z   cache-provider: github
+2026-12-31T15:54:19.5494698Z   cache-all-crates: false
+2026-12-31T15:54:19.5494926Z   cache-workspace-crates: false
+2026-12-31T15:54:19.5495152Z   cache-save-if: true
+2026-12-31T15:54:19.5495353Z   cache-targets: true
+2026-12-31T15:54:19.5495532Z   matcher: true
+2026-12-31T15:54:19.5495720Z   override: true
+2026-12-31T15:54:19.5495901Z ##[endgroup]
+2026-12-31T15:54:19.5558261Z ##[start-action display=Unbork mac;id=__actions-rust-lang_setup-rust-toolchain.__run]
+2026-12-31T15:54:19.5576844Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-31T15:54:19.5612294Z ##[start-action display=Run : construct rustup command line;id=__actions-rust-lang_setup-rust-toolchain.flags]
+2026-12-31T15:54:19.5793903Z ##[group]Run : construct rustup command line
+2026-12-31T15:54:19.5794497Z [36;1m: construct rustup command line[0m
+2026-12-31T15:54:19.5795328Z [36;1mecho "targets=$(for t in ${_srt_targets//,/ }; do echo -n ' --target' $t; done)" >> $GITHUB_OUTPUT[0m
+2026-12-31T15:54:19.5796882Z [36;1mecho "components=$(for c in ${_srt_components//,/ }; do echo -n ' --component' $c; done)" >> $GITHUB_OUTPUT[0m
+2026-12-31T15:54:19.5797842Z [36;1mecho "downgrade=" >> $GITHUB_OUTPUT[0m
+2026-12-31T15:54:19.5824934Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-31T15:54:19.5825596Z env:
+2026-12-31T15:54:19.5825893Z   _srt_targets: x86_64-pc-windows-msvc
+2026-12-31T15:54:19.5826306Z   _srt_components: 
+2026-12-31T15:54:19.5826605Z ##[endgroup]
+2026-12-31T15:54:19.7808373Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.flags;outcome=success;conclusion=success;duration_ms=219]
+2026-12-31T15:54:19.7814853Z ##[start-action display=Setting Environment Variables;id=__actions-rust-lang_setup-rust-toolchain.__run_2]
+2026-12-31T15:54:19.7952252Z ##[group]Run if [[ ! -v CARGO_INCREMENTAL ]]; then
+2026-12-31T15:54:19.7952626Z [36;1mif [[ ! -v CARGO_INCREMENTAL ]]; then[0m
+2026-12-31T15:54:19.7952941Z [36;1m  echo "CARGO_INCREMENTAL=0" >> $GITHUB_ENV[0m
+2026-12-31T15:54:19.7953530Z [36;1mfi[0m
+2026-12-31T15:54:19.7953747Z [36;1mif [[ ! -v CARGO_PROFILE_DEV_DEBUG ]]; then[0m
+2026-12-31T15:54:19.7954077Z [36;1m  echo "CARGO_PROFILE_DEV_DEBUG=0" >> $GITHUB_ENV[0m
+2026-12-31T15:54:19.7954548Z [36;1mfi[0m
+2026-12-31T15:54:19.7954742Z [36;1mif [[ ! -v CARGO_TERM_COLOR ]]; then[0m
+2026-12-31T15:54:19.7955170Z [36;1m  echo "CARGO_TERM_COLOR=always" >> $GITHUB_ENV[0m
+2026-12-31T15:54:19.7955588Z [36;1mfi[0m
+2026-12-31T15:54:19.7955786Z [36;1mif [[ ! -v RUST_BACKTRACE ]]; then[0m
+2026-12-31T15:54:19.7956088Z [36;1m  echo "RUST_BACKTRACE=short" >> $GITHUB_ENV[0m
+2026-12-31T15:54:19.7956374Z [36;1mfi[0m
+2026-12-31T15:54:19.7956625Z [36;1mif [[ ( ! -v RUSTFLAGS ) && $_srt_NEW_RUSTFLAGS != "" ]]; then[0m
+2026-12-31T15:54:19.7957014Z [36;1m  echo "RUSTFLAGS=$_srt_NEW_RUSTFLAGS" >> $GITHUB_ENV[0m
+2026-12-31T15:54:19.7957306Z [36;1mfi[0m
+2026-12-31T15:54:19.7957502Z [36;1m# Enable faster sparse index on nightly[0m
+2026-12-31T15:54:19.7957842Z [36;1m# The value is ignored on stable and causes no problems[0m
+2026-12-31T15:54:19.7958359Z [36;1m# https://internals.rust-lang.org/t/call-for-testing-cargo-sparse-registry/16862[0m
+2026-12-31T15:54:19.7958859Z [36;1mif [[ ! -v CARGO_UNSTABLE_SPARSE_REGISTRY ]]; then[0m
+2026-12-31T15:54:19.7959234Z [36;1m  echo "CARGO_UNSTABLE_SPARSE_REGISTRY=true" >> $GITHUB_ENV[0m
+2026-12-31T15:54:19.7959547Z [36;1mfi[0m
+2026-12-31T15:54:19.7961452Z [36;1mif [[ ! -v CARGO_REGISTRIES_CRATES_IO_PROTOCOL ]]; then[0m
+2026-12-31T15:54:19.7961968Z [36;1m  echo "CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse" >> $GITHUB_ENV[0m
+2026-12-31T15:54:19.7962335Z [36;1mfi[0m
+2026-12-31T15:54:19.7979097Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-31T15:54:19.7979497Z env:
+2026-12-31T15:54:19.7979666Z   _srt_NEW_RUSTFLAGS: 
+2026-12-31T15:54:19.7979861Z ##[endgroup]
+2026-12-31T15:54:19.8392551Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=57]
+2026-12-31T15:54:19.8395373Z ##[start-action display=Install Rust Problem Matcher;id=__actions-rust-lang_setup-rust-toolchain.__run_3]
+2026-12-31T15:54:19.8535320Z ##[group]Run echo "::add-matcher::D:\a\_actions\actions-rust-lang\setup-rust-toolchain\v1/rust.json"
+2026-12-31T15:54:19.8535960Z [36;1mecho "::add-matcher::D:\a\_actions\actions-rust-lang\setup-rust-toolchain\v1/rust.json"[0m
+2026-12-31T15:54:19.8552982Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-31T15:54:19.8553368Z env:
+2026-12-31T15:54:19.8553540Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:54:19.8553744Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:54:19.8553965Z   CARGO_TERM_COLOR: always
+2026-12-31T15:54:19.8554174Z   RUST_BACKTRACE: short
+2026-12-31T15:54:19.8554390Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:54:19.8554670Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:54:19.8554946Z ##[endgroup]
+2026-12-31T15:54:19.8955866Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_3;outcome=success;conclusion=success;duration_ms=55]
+2026-12-31T15:54:19.8959793Z ##[start-action display=Install rustup, if needed;id=__actions-rust-lang_setup-rust-toolchain.__run_4]
+2026-12-31T15:54:19.9093407Z ##[group]Run if ! command -v rustup &> /dev/null ; then
+2026-12-31T15:54:19.9093774Z [36;1mif ! command -v rustup &> /dev/null ; then[0m
+2026-12-31T15:54:19.9094424Z [36;1m  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused -fsSL "https://sh.rustup.rs" | sh -s -- --default-toolchain none -y[0m
+2026-12-31T15:54:19.9095025Z [36;1m[0m
+2026-12-31T15:54:19.9095269Z [36;1m  # Resolve the correct CARGO_HOME path depending on OS[0m
+2026-12-31T15:54:19.9095612Z [36;1m  if [[ "$RUNNER_OS" == "Windows" ]]; then[0m
+2026-12-31T15:54:19.9096024Z [36;1m    echo "${CARGO_HOME:-$USERPROFILE/.cargo}/bin" | sed 's|/|\\|g' >> $GITHUB_PATH[0m
+2026-12-31T15:54:19.9096410Z [36;1m  else[0m
+2026-12-31T15:54:19.9096658Z [36;1m    echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> $GITHUB_PATH[0m
+2026-12-31T15:54:19.9096958Z [36;1m  fi[0m
+2026-12-31T15:54:19.9097123Z [36;1mfi[0m
+2026-12-31T15:54:19.9113499Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-31T15:54:19.9114064Z env:
+2026-12-31T15:54:19.9114238Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:54:19.9114469Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:54:19.9114686Z   CARGO_TERM_COLOR: always
+2026-12-31T15:54:19.9114893Z   RUST_BACKTRACE: short
+2026-12-31T15:54:19.9115115Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:54:19.9115394Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:54:19.9115651Z   RUNNER_OS: Windows
+2026-12-31T15:54:19.9115836Z ##[endgroup]
+2026-12-31T15:54:19.9928592Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=96]
+2026-12-31T15:54:19.9935191Z ##[start-action display=rustup toolchain install stable;id=__actions-rust-lang_setup-rust-toolchain.__run_5]
+2026-12-31T15:54:20.0080154Z ##[group]Run # Check if value is set
+2026-12-31T15:54:20.0080455Z [36;1m# Check if value is set[0m
+2026-12-31T15:54:20.0080709Z [36;1mif [[ -n "$_srt_rust_src_dir" ]][0m
+2026-12-31T15:54:20.0080975Z [36;1mthen[0m
+2026-12-31T15:54:20.0081195Z [36;1m  # If value is set the directory must exist[0m
+2026-12-31T15:54:20.0081502Z [36;1m  if [[ -d "$_srt_rust_src_dir" ]][0m
+2026-12-31T15:54:20.0081753Z [36;1m  then[0m
+2026-12-31T15:54:20.0082833Z [36;1m    cd "$_srt_rust_src_dir"[0m
+2026-12-31T15:54:20.0083219Z [36;1m  else[0m
+2026-12-31T15:54:20.0083539Z [36;1m    echo "'rust-src-dir' does not point to an existing directory" >&2[0m
+2026-12-31T15:54:20.0084018Z [36;1m    echo "The value of 'rust-src-dir' is: ${_srt_rust_src_dir}" >&2[0m
+2026-12-31T15:54:20.0084364Z [36;1m    exit 1[0m
+2026-12-31T15:54:20.0084545Z [36;1m  fi[0m
+2026-12-31T15:54:20.0084704Z [36;1mfi[0m
+2026-12-31T15:54:20.0085024Z [36;1mif [[ -z "$_srt_toolchain" && ( -f "rust-toolchain" || -f "rust-toolchain.toml") ]][0m
+2026-12-31T15:54:20.0085409Z [36;1mthen[0m
+2026-12-31T15:54:20.0085638Z [36;1m  # Install the toolchain as specified in the file[0m
+2026-12-31T15:54:20.0086040Z [36;1m  # rustup show is the old way that implicitly installed a toolchain[0m
+2026-12-31T15:54:20.0086450Z [36;1m  # rustup toolchain install is the new explicit way[0m
+2026-12-31T15:54:20.0086914Z [36;1m  # https://github.com/rust-lang/rustup/issues/3635#issuecomment-2343511297[0m
+2026-12-31T15:54:20.0087411Z [36;1m  rustup show active-toolchain || rustup toolchain install[0m
+2026-12-31T15:54:20.0087765Z [36;1m  if [[ -n $_srt_components ]]; then[0m
+2026-12-31T15:54:20.0088075Z [36;1m    rustup component add ${_srt_components//,/ }[0m
+2026-12-31T15:54:20.0088354Z [36;1m  fi[0m
+2026-12-31T15:54:20.0088539Z [36;1m  if [[ -n $_srt_targets ]]; then[0m
+2026-12-31T15:54:20.0088816Z [36;1m    rustup target add ${_srt_targets//,/ }[0m
+2026-12-31T15:54:20.0089076Z [36;1m  fi[0m
+2026-12-31T15:54:20.0089234Z [36;1melse[0m
+2026-12-31T15:54:20.0089416Z [36;1m  if [[ -z "$_srt_toolchain" ]][0m
+2026-12-31T15:54:20.0089649Z [36;1m  then[0m
+2026-12-31T15:54:20.0089833Z [36;1m    _srt_toolchain=stable[0m
+2026-12-31T15:54:20.0090050Z [36;1m  fi[0m
+2026-12-31T15:54:20.0090491Z [36;1m  rustup toolchain install ${_srt_toolchain//,/ }  --target x86_64-pc-windows-msvc --profile minimal --no-self-update[0m
+2026-12-31T15:54:20.0091053Z [36;1m  # Take the last element from the list[0m
+2026-12-31T15:54:20.0091339Z [36;1m  if [[ "$_srt_override" == "true" ]][0m
+2026-12-31T15:54:20.0091584Z [36;1m  then[0m
+2026-12-31T15:54:20.0091803Z [36;1m    rustup override set ${_srt_toolchain//*,/ }[0m
+2026-12-31T15:54:20.0092081Z [36;1m  fi[0m
+2026-12-31T15:54:20.0092237Z [36;1mfi[0m
+2026-12-31T15:54:20.0108800Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-31T15:54:20.0109232Z env:
+2026-12-31T15:54:20.0109456Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:54:20.0109666Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:54:20.0109885Z   CARGO_TERM_COLOR: always
+2026-12-31T15:54:20.0110086Z   RUST_BACKTRACE: short
+2026-12-31T15:54:20.0110969Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:54:20.0111266Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:54:20.0111534Z   _srt_toolchain: stable
+2026-12-31T15:54:20.0111757Z   _srt_targets: x86_64-pc-windows-msvc
+2026-12-31T15:54:20.0111997Z   _srt_components: 
+2026-12-31T15:54:20.0112192Z   _srt_override: true
+2026-12-31T15:54:20.0112373Z   _srt_rust_src_dir: 
+2026-12-31T15:54:20.0112549Z ##[endgroup]
+2026-12-31T15:54:23.9280085Z info: syncing channel updates for stable-x86_64-pc-windows-msvc
+2026-12-31T15:54:24.4530139Z info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+2026-12-31T15:54:24.4834126Z info: removing previous version of component rustfmt
+2026-12-31T15:54:24.5049323Z info: removing previous version of component clippy
+2026-12-31T15:54:24.5176701Z info: removing previous version of component rust-std for target x86_64-pc-windows-gnu
+2026-12-31T15:54:24.6460786Z info: removing previous version of component rust-std for target i686-pc-windows-msvc
+2026-12-31T15:54:24.7523123Z info: removing previous version of component cargo
+2026-12-31T15:54:24.8179656Z info: removing previous version of component rust-std
+2026-12-31T15:54:24.8989694Z info: removing previous version of component rustc
+2026-12-31T15:54:24.9811779Z info: downloading 7 components
+2026-12-31T15:54:37.8859801Z 
+2026-12-31T15:54:37.9179768Z   stable-x86_64-pc-windows-msvc updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+2026-12-31T15:54:37.9180932Z 
+2026-12-31T15:54:37.9530251Z info: override toolchain for D:\a\LagPing\LagPing set to stable-x86_64-pc-windows-msvc
+2026-12-31T15:54:37.9713150Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=17977]
+2026-12-31T15:54:37.9716328Z ##[start-action display=Print installed versions;id=__actions-rust-lang_setup-rust-toolchain.versions]
+2026-12-31T15:54:37.9861652Z ##[group]Run echo "rustc-version=$(rustc --version)" >> $GITHUB_OUTPUT
+2026-12-31T15:54:37.9862146Z [36;1mecho "rustc-version=$(rustc --version)" >> $GITHUB_OUTPUT[0m
+2026-12-31T15:54:37.9862491Z [36;1mrustc --version --verbose[0m
+2026-12-31T15:54:37.9862799Z [36;1mecho "cargo-version=$(cargo --version)" >> $GITHUB_OUTPUT[0m
+2026-12-31T15:54:37.9863140Z [36;1mcargo --version --verbose[0m
+2026-12-31T15:54:37.9863459Z [36;1mecho "rustup-version=$(rustup --version)" >> $GITHUB_OUTPUT[0m
+2026-12-31T15:54:37.9863797Z [36;1mrustup --version[0m
+2026-12-31T15:54:37.9863998Z [36;1m[0m
+2026-12-31T15:54:37.9864419Z [36;1m_srt_DATE=$(rustc --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')[0m
+2026-12-31T15:54:37.9865041Z [36;1m_srt_HASH=$(rustc --version --verbose | sed -ne 's/^commit-hash: //p')[0m
+2026-12-31T15:54:37.9865531Z [36;1mecho "cachekey=$(echo $_srt_DATE$_srt_HASH | head -c12)" >> $GITHUB_OUTPUT[0m
+2026-12-31T15:54:37.9881280Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-31T15:54:37.9881682Z env:
+2026-12-31T15:54:37.9881856Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:54:37.9882065Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:54:37.9882284Z   CARGO_TERM_COLOR: always
+2026-12-31T15:54:37.9882489Z   RUST_BACKTRACE: short
+2026-12-31T15:54:37.9882712Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:54:37.9882992Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:54:37.9883253Z ##[endgroup]
+2026-12-31T15:54:38.7523541Z rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-31T15:54:38.7523942Z binary: rustc
+2026-12-31T15:54:38.7524208Z commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-31T15:54:38.7524527Z commit-date: 2026-12-22
+2026-12-31T15:54:38.7524753Z host: x86_64-pc-windows-msvc
+2026-12-31T15:54:38.7524976Z release: 1.101.0
+2026-12-31T15:54:38.7527314Z LLVM version: 23.1.8
+2026-12-31T15:54:39.4171238Z cargo 1.101.0 (6b5fa4792 2026-12-16)
+2026-12-31T15:54:39.4171817Z release: 1.101.0
+2026-12-31T15:54:39.4172660Z commit-hash: 6b5fa4792519f6f5da5af5cc67d7f00ae8170532
+2026-12-31T15:54:39.4173191Z commit-date: 2026-12-16
+2026-12-31T15:54:39.4173466Z host: x86_64-pc-windows-msvc
+2026-12-31T15:54:39.4173763Z libgit2: 1.9.6 (sys:0.21.0 vendored)
+2026-12-31T15:54:39.4174191Z libcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)
+2026-12-31T15:54:39.4174714Z os: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]
+2026-12-31T15:54:39.4537309Z info: This is the version for the rustup toolchain manager, not the rustc compiler.
+2026-12-31T15:54:39.4752887Z info: the currently active `rustc` version is `rustc 1.101.0 (4fe83d837 2026-12-22)`
+2026-12-31T15:54:39.5113883Z info: This is the version for the rustup toolchain manager, not the rustc compiler.
+2026-12-31T15:54:39.5114756Z rustup 1.29.3 (edbc831ce 2026-11-02)
+2026-12-31T15:54:39.5342692Z info: the currently active `rustc` version is `rustc 1.101.0 (4fe83d837 2026-12-22)`
+2026-12-31T15:54:39.7387449Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.versions;outcome=success;conclusion=success;duration_ms=1766]
+2026-12-31T15:54:39.7391130Z ##[start-action display=Downgrade registry access protocol when needed;id=__actions-rust-lang_setup-rust-toolchain.__run_6]
+2026-12-31T15:54:39.7550185Z ##[group]Run # Not all versions support setting CARGO_REGISTRIES_CRATES_IO_PROTOCOL
+2026-12-31T15:54:39.7550742Z [36;1m# Not all versions support setting CARGO_REGISTRIES_CRATES_IO_PROTOCOL[0m
+2026-12-31T15:54:39.7551257Z [36;1m# On versions 1.66, 1.67, and 1.68.0-nightly the value "sparse" is still unstable.[0m
+2026-12-31T15:54:39.7551805Z [36;1m# https://github.com/dtolnay/rust-toolchain/pull/69#discussion_r1107268108[0m
+2026-12-31T15:54:39.7552365Z [36;1m# If we detect an incompatible value, set it to "git" which is always supported.[0m
+2026-12-31T15:54:39.7553329Z [36;1mif [[ "rustc 1.101.0 (4fe83d837 2026-12-22)" =~ ^rustc\ (1\.6[67]\.|1\.68\.0-nightly) && "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL}" == "sparse" ]]; then[0m
+2026-12-31T15:54:39.7553983Z [36;1m  echo "Downgrade cargo registry protocol to git"[0m
+2026-12-31T15:54:39.7554389Z [36;1m  echo "CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git" >> $GITHUB_ENV[0m
+2026-12-31T15:54:39.7554719Z [36;1mfi[0m
+2026-12-31T15:54:39.7569602Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-31T15:54:39.7569986Z env:
+2026-12-31T15:54:39.7570153Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:54:39.7570360Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:54:39.7570575Z   CARGO_TERM_COLOR: always
+2026-12-31T15:54:39.7570777Z   RUST_BACKTRACE: short
+2026-12-31T15:54:39.7570992Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:54:39.7571272Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:54:39.7571538Z ##[endgroup]
+2026-12-31T15:54:39.7960047Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=56]
+2026-12-31T15:54:39.7962948Z ##[start-action display=Setup Rust Caching;id=__actions-rust-lang_setup-rust-toolchain.__Swatinem_rust-cache]
+2026-12-31T15:54:39.7967389Z ##[end-action id=__actions-rust-lang_setup-rust-toolchain.__Swatinem_rust-cache;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-31T15:54:39.8177648Z ##[group]Run Swatinem/rust-cache@v2
+2026-12-31T15:54:39.8177971Z with:
+2026-12-31T15:54:39.8178162Z   workspaces: native -> target
+2026-12-31T15:54:39.8178404Z   cache-on-failure: true
+2026-12-31T15:54:39.8178621Z   prefix-key: v0-rust
+2026-12-31T15:54:39.8178818Z   add-job-id-key: true
+2026-12-31T15:54:39.8179034Z   add-rust-environment-hash-key: true
+2026-12-31T15:54:39.8179289Z   cache-targets: true
+2026-12-31T15:54:39.8179490Z   cache-all-crates: false
+2026-12-31T15:54:39.8179712Z   cache-workspace-crates: false
+2026-12-31T15:54:39.8179931Z   save-if: true
+2026-12-31T15:54:39.8180110Z   cache-provider: github
+2026-12-31T15:54:39.8180309Z   cache-bin: true
+2026-12-31T15:54:39.8180486Z   lookup-only: false
+2026-12-31T15:54:39.8180669Z   cmd-format: {0}
+2026-12-31T15:54:39.8181054Z env:
+2026-12-31T15:54:39.8181212Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:54:39.8181409Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:54:39.8181619Z   CARGO_TERM_COLOR: always
+2026-12-31T15:54:39.8181847Z   RUST_BACKTRACE: short
+2026-12-31T15:54:39.8182060Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:54:39.8182331Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:54:39.8182589Z ##[endgroup]
+2026-12-31T15:54:40.5823814Z ##[group]Cache Configuration
+2026-12-31T15:54:40.5824928Z Cache Provider:
+2026-12-31T15:54:40.5825324Z     github
+2026-12-31T15:54:40.5825621Z Workspaces:
+2026-12-31T15:54:40.5825945Z     D:\a\LagPing\LagPing\native
+2026-12-31T15:54:40.5827082Z Cache Paths:
+2026-12-31T15:54:40.5827401Z     C:\Users\runneradmin\.cargo\bin
+2026-12-31T15:54:40.5827845Z     C:\Users\runneradmin\.cargo\.crates.toml
+2026-12-31T15:54:40.5828330Z     C:\Users\runneradmin\.cargo\.crates2.json
+2026-12-31T15:54:40.5828795Z     C:\Users\runneradmin\.cargo\registry
+2026-12-31T15:54:40.5829245Z     C:\Users\runneradmin\.cargo\git
+2026-12-31T15:54:40.5829655Z     D:\a\LagPing\LagPing\native\target
+2026-12-31T15:54:40.5830029Z Restore Key:
+2026-12-31T15:54:40.5830382Z     v0-rust-build-windows-Windows_NT-x64-dd712715
+2026-12-31T15:54:40.5830849Z Cache Key:
+2026-12-31T15:54:40.5831232Z     v0-rust-build-windows-Windows_NT-x64-dd712715-8c44d212
+2026-12-31T15:54:40.5831730Z .. Prefix:
+2026-12-31T15:54:40.5832068Z   - v0-rust-build-windows-Windows_NT-x64
+2026-12-31T15:54:40.5832557Z .. Environment considered:
+2026-12-31T15:54:40.5832926Z   - Rust Versions:
+2026-12-31T15:54:40.5834239Z     - 1.101.0 x86_64-pc-windows-msvc 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-31T15:54:40.5834914Z   - CARGO_INCREMENTAL
+2026-12-31T15:54:40.5835266Z   - CARGO_PROFILE_DEV_DEBUG
+2026-12-31T15:54:40.5835688Z   - CARGO_REGISTRIES_CRATES_IO_PROTOCOL
+2026-12-31T15:54:40.5836209Z   - CARGO_TERM_COLOR
+2026-12-31T15:54:40.5836573Z   - CARGO_UNSTABLE_SPARSE_REGISTRY
+2026-12-31T15:54:40.5836987Z   - RUST_BACKTRACE
+2026-12-31T15:54:40.5837319Z .. Lockfiles considered:
+2026-12-31T15:54:40.5837709Z   - D:\a\LagPing\LagPing\native\Cargo.toml
+2026-12-31T15:54:40.5838397Z ##[endgroup]
+2026-12-31T15:54:40.5838597Z 
+2026-12-31T15:54:40.5838772Z ... Restoring cache ...
+2026-12-31T15:54:40.7822866Z Cache hit for restore-key: v0-rust-build-windows-Windows_NT-x64-dd712715-0f06dafd
+2026-12-31T15:54:41.8889432Z Received 134217728 of 2128350873 (6.3%), 120.0 MBs/sec
+2026-12-31T15:54:42.8962300Z Received 318767104 of 2128350873 (15.0%), 146.5 MBs/sec
+2026-12-31T15:54:43.9005627Z Received 499122176 of 2128350873 (23.5%), 154.5 MBs/sec
+2026-12-31T15:54:44.9116292Z Received 624951296 of 2128350873 (29.4%), 145.7 MBs/sec
+2026-12-31T15:54:45.9149742Z Received 792723456 of 2128350873 (37.2%), 148.4 MBs/sec
+2026-12-31T15:54:46.9224497Z Received 910163968 of 2128350873 (42.8%), 142.4 MBs/sec
+2026-12-31T15:54:47.9278525Z Received 1056964608 of 2128350873 (49.7%), 141.9 MBs/sec
+2026-12-31T15:54:48.9246605Z Received 1207959552 of 2128350873 (56.8%), 142.2 MBs/sec
+2026-12-31T15:54:49.9331113Z Received 1371537408 of 2128350873 (64.4%), 143.5 MBs/sec
+2026-12-31T15:54:50.9492369Z Received 1535115264 of 2128350873 (72.1%), 144.7 MBs/sec
+2026-12-31T15:54:51.9458573Z Received 1732247552 of 2128350873 (81.4%), 148.5 MBs/sec
+2026-12-31T15:54:53.0146848Z Received 1879048192 of 2128350873 (88.3%), 147.0 MBs/sec
+2026-12-31T15:54:54.0172068Z Received 2030043136 of 2128350873 (95.4%), 146.7 MBs/sec
+2026-12-31T15:54:54.5015890Z Received 2128350873 of 2128350873 (100.0%), 148.4 MBs/sec
+2026-12-31T15:54:54.5019470Z Cache Size: ~2030 MB (2128350873 B)
+2026-12-31T15:54:54.5112314Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf D:/a/_temp/e2148c38-4ed0-4f9f-b70d-70889a5def01/cache.tzst -P -C D:/a/LagPing/LagPing --force-local --use-compress-program "zstd -d"
+2026-12-31T15:55:27.5076473Z Cache restored successfully
+2026-12-31T15:55:27.6619676Z Restored from cache key "v0-rust-build-windows-Windows_NT-x64-dd712715-0f06dafd" full match: false.
+2026-12-31T15:55:27.7807673Z ##[group]Run actions/setup-python@v6
+2026-12-31T15:55:27.7808025Z with:
+2026-12-31T15:55:27.7808221Z   python-version: 3.12
+2026-12-31T15:55:27.7808440Z   check-latest: false
+2026-12-31T15:55:27.7810808Z   token: ***
+2026-12-31T15:55:27.7811019Z   update-environment: true
+2026-12-31T15:55:27.7811254Z   allow-prereleases: false
+2026-12-31T15:55:27.7811474Z   freethreaded: false
+2026-12-31T15:55:27.7811674Z env:
+2026-12-31T15:55:27.7811846Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:55:27.7812054Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:55:27.7812278Z   CARGO_TERM_COLOR: always
+2026-12-31T15:55:27.7812488Z   RUST_BACKTRACE: short
+2026-12-31T15:55:27.7812764Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:55:27.7813047Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:55:27.7813321Z   CACHE_ON_FAILURE: true
+2026-12-31T15:55:27.7813526Z ##[endgroup]
+2026-12-31T15:55:28.3084444Z ##[group]Installed versions
+2026-12-31T15:55:28.3191965Z Successfully set up CPython (3.12.10)
+2026-12-31T15:55:28.3192587Z ##[endgroup]
+2026-12-31T15:55:28.3471319Z ##[group]Run python -m pip install --quiet pillow
+2026-12-31T15:55:28.3471795Z [36;1mpython -m pip install --quiet pillow[0m
+2026-12-31T15:55:28.3472688Z [36;1mpython -c "from PIL import Image; img = Image.open('native/assets/lagping_icon.jpg').convert('RGBA'); img.save('native/assets/lagping.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"[0m
+2026-12-31T15:55:28.3473654Z [36;1mGet-Item native/assets/lagping.ico | Select-Object Name, Length[0m
+2026-12-31T15:55:28.3799307Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-31T15:55:28.3800048Z env:
+2026-12-31T15:55:28.3800274Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:55:28.3800546Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:55:28.3800849Z   CARGO_TERM_COLOR: always
+2026-12-31T15:55:28.3801118Z   RUST_BACKTRACE: short
+2026-12-31T15:55:28.3801399Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:55:28.3801771Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:55:28.3802175Z   CACHE_ON_FAILURE: true
+2026-12-31T15:55:28.3802572Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:28.3803182Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-31T15:55:28.3803766Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:28.3804292Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:28.3804847Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:28.3805339Z ##[endgroup]
+2026-12-31T15:55:35.8142456Z 
+2026-12-31T15:55:35.8215090Z [32;1mName       [0m[32;1m Length[0m
+2026-12-31T15:55:35.8215769Z [32;1m----       [0m [32;1m------[0m
+2026-12-31T15:55:35.8216345Z lagping.ico 102841
+2026-12-31T15:55:35.8217529Z 
+2026-12-31T15:55:35.8865533Z ##[group]Run cargo test --manifest-path native/Cargo.toml
+2026-12-31T15:55:35.8866037Z [36;1mcargo test --manifest-path native/Cargo.toml[0m
+2026-12-31T15:55:35.8939371Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-31T15:55:35.8939807Z env:
+2026-12-31T15:55:35.8940034Z   CARGO_INCREMENTAL: 0
+2026-12-31T15:55:35.8940308Z   CARGO_PROFILE_DEV_DEBUG: 0
+2026-12-31T15:55:35.8940645Z   CARGO_TERM_COLOR: always
+2026-12-31T15:55:35.8940897Z   RUST_BACKTRACE: short
+2026-12-31T15:55:35.8941176Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true
+2026-12-31T15:55:35.8941515Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+2026-12-31T15:55:35.8941848Z   CACHE_ON_FAILURE: true
+2026-12-31T15:55:35.8942206Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:35.8942750Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+2026-12-31T15:55:35.8943289Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:35.8943682Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:35.8944904Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+2026-12-31T15:55:35.8945326Z ##[endgroup]
+2026-12-31T15:55:36.2965548Z [1m[92m    Updating[0m crates.io index
+2026-12-31T15:55:37.5061560Z [1m[92m     Locking[0m 728 packages to highest compatible versions
+2026-12-31T15:55:37.5310235Z [1m[92m      Adding[0m base64ct v1.6.0 [1m[93m(available: v1.8.3)[0m
+2026-12-31T15:55:37.5948018Z [1m[92m      Adding[0m generic-array v0.14.7 [1m[93m(available: v0.14.9)[0m
+2026-12-31T15:55:37.6466037Z [1m[92m      Adding[0m internal-russh-forked-ssh-key v0.6.11+upstream-0.6.7 [1m[93m(available: v0.6.18+upstream-0.6.7)[0m
+2026-12-31T15:55:37.7035988Z [1m[92m      Adding[0m rfd v0.15.4 [1m[93m(available: v0.18.0)[0m
+2026-12-31T15:55:37.7197485Z [1m[92m      Adding[0m russh v0.54.5 [1m[93m(available: v0.54.6)[0m
+2026-12-31T15:55:37.7769305Z [1m[92m      Adding[0m toml v0.8.2 [1m[93m(available: v0.8.23)[0m
+2026-12-31T15:55:37.7773557Z [1m[92m      Adding[0m toml_datetime v0.6.3 [1m[93m(available: v0.6.11)[0m
+2026-12-31T15:55:37.7791407Z [1m[92m      Adding[0m toml_edit v0.20.2 [1m[93m(available: v0.20.7)[0m
+2026-12-31T15:55:37.7832983Z [1m[92m      Adding[0m tray-icon v0.19.3 [1m[93m(available: v0.29.0)[0m
+2026-12-31T15:55:37.8391369Z [1m[92m      Adding[0m windows-sys v0.59.0 [1m[93m(available: v0.101.0)[0m
+2026-12-31T15:55:38.0405216Z [1m[92m Downloading[0m crates ...
+2026-12-31T15:56:04.1286632Z [1m[92m  Downloaded[0m adler32furious v0.1.3
+2026-12-31T15:56:04.1409738Z [1m[92m  Downloaded[0m bitflags v2.13.4
+2026-12-31T15:56:04.1867383Z [1m[92m  Downloaded[0m smallvec v1.16.8
+2026-12-31T15:56:04.1972160Z [1m[92m  Downloaded[0m syn v3.0.14
+2026-12-31T15:56:04.2909004Z [1m[92m  Downloaded[0m thiserror v2.0.28
+2026-12-31T15:56:04.3773765Z [1m[92m  Downloaded[0m thiserror-impl v2.0.28
+2026-12-31T15:56:04.3922544Z [1m[92m  Downloaded[0m uuid v1.30.1
+2026-12-31T15:56:05.2670477Z [1m[92m   Compiling[0m smallvec v1.16.8
+2026-12-31T15:56:05.2672151Z [1m[92m   Compiling[0m syn v3.0.14
+2026-12-31T15:56:05.2707738Z [1m[92m   Compiling[0m bitflags v2.13.4
+2026-12-31T15:56:05.5134837Z [1m[92m   Compiling[0m kurbo v0.13.2
+2026-12-31T15:56:05.5244353Z [1m[92m   Compiling[0m png v0.18.1
+2026-12-31T15:56:05.6088118Z [1m[92m   Compiling[0m thiserror v2.0.28
+2026-12-31T15:56:07.0131481Z [1m[92m   Compiling[0m svgtypes v0.16.2
+2026-12-31T15:56:08.1302300Z [1m[92m   Compiling[0m pulldown-cmark v0.13.6
+2026-12-31T15:56:09.6021964Z [1m[92m   Compiling[0m uuid v1.30.1
+2026-12-31T15:56:10.0204852Z [1m[92m   Compiling[0m accesskit v0.25.2
+2026-12-31T15:56:10.4994712Z [1m[92m   Compiling[0m synstructure v0.14.0
+2026-12-31T15:56:11.3433890Z [1m[92m   Compiling[0m winit v0.30.13
+2026-12-31T15:56:11.4422847Z [1m[92m   Compiling[0m accesskit_consumer v0.39.3
+2026-12-31T15:56:12.9426344Z [1m[92m   Compiling[0m accesskit_windows v0.35.3
+2026-12-31T15:56:13.2644488Z [1m[92m   Compiling[0m glutin v0.32.3
+2026-12-31T15:56:13.5512201Z [1m[92m   Compiling[0m zerofrom-derive v0.1.8
+2026-12-31T15:56:14.7857181Z [1m[92m   Compiling[0m yoke-derive v0.8.4
+2026-12-31T15:56:14.7989212Z [1m[92m   Compiling[0m bytemuck_derive v1.12.1
+2026-12-31T15:56:15.0869346Z [1m[92m   Compiling[0m displaydoc v0.2.7
+2026-12-31T15:56:15.6945518Z [1m[92m   Compiling[0m zerofrom v0.1.8
+2026-12-31T15:56:15.8303123Z [1m[92m   Compiling[0m zerovec-derive v0.11.7
+2026-12-31T15:56:16.1394362Z [1m[92m   Compiling[0m thiserror-impl v2.0.28
+2026-12-31T15:56:16.5642404Z [1m[92m   Compiling[0m yoke v0.8.4
+2026-12-31T15:56:16.6358883Z [1m[92m   Compiling[0m bytemuck v1.25.2
+2026-12-31T15:56:16.8142027Z [1m[92m   Compiling[0m zerotrie v0.2.5
+2026-12-31T15:56:16.9689686Z [1m[92m   Compiling[0m font-types v0.12.7
+2026-12-31T15:56:17.5308345Z [1m[92m   Compiling[0m zerovec v0.11.9
+2026-12-31T15:56:17.5767088Z [1m[92m   Compiling[0m tiny-skia-path v0.12.0
+2026-12-31T15:56:17.7569386Z [1m[92m   Compiling[0m rgb v0.8.53
+2026-12-31T15:56:18.2049791Z [1m[92m   Compiling[0m fixed_decimal v0.7.3
+2026-12-31T15:56:18.2369547Z [1m[92m   Compiling[0m read-fonts v0.41.0
+2026-12-31T15:56:18.8434571Z [1m[92m   Compiling[0m tinystr v0.8.5
+2026-12-31T15:56:18.9277164Z [1m[92m   Compiling[0m potential_utf v0.1.6
+2026-12-31T15:56:19.0745256Z [1m[92m   Compiling[0m icu_locale_core v2.4.0
+2026-12-31T15:56:19.0977836Z [1m[92m   Compiling[0m icu_collections v2.4.0
+2026-12-31T15:56:19.8420012Z [1m[92m   Compiling[0m serde_derive v1.0.230
+2026-12-31T15:56:21.4588734Z [1m[92m   Compiling[0m icu_provider v2.4.0
+2026-12-31T15:56:22.1906225Z [1m[92m   Compiling[0m icu_normalizer v2.4.0
+2026-12-31T15:56:22.9829263Z [1m[92m   Compiling[0m icu_locale_fallback v2.4.0
+2026-12-31T15:56:23.3901338Z [1m[92m   Compiling[0m icu_decimal v2.4.0
+2026-12-31T15:56:23.8436328Z [1m[92m   Compiling[0m icu_properties v2.4.0
+2026-12-31T15:56:24.7285435Z [1m[92m   Compiling[0m tiny-skia v0.12.0
+2026-12-31T15:56:26.0894377Z [1m[92m   Compiling[0m parlance v0.1.2
+2026-12-31T15:56:27.8586394Z [1m[92m   Compiling[0m skrifa v0.44.0
+2026-12-31T15:56:29.0014735Z [1m[92m   Compiling[0m harfrust v0.12.0
+2026-12-31T15:56:34.4720107Z [1m[92m   Compiling[0m usvg v0.49.0
+2026-12-31T15:56:35.5793497Z [1m[92m   Compiling[0m fontique v0.12.0
+2026-12-31T15:56:37.6357966Z [1m[92m   Compiling[0m resvg v0.49.0
+2026-12-31T15:56:38.8326932Z [1m[92m   Compiling[0m i-slint-common v1.19.1
+2026-12-31T15:56:39.7687976Z [1m[92m   Compiling[0m read-fonts v0.47.0
+2026-12-31T15:56:40.6242876Z [1m[92m   Compiling[0m idna_adapter v1.2.2
+2026-12-31T15:56:40.8040018Z [1m[92m   Compiling[0m parley_data v0.12.0
+2026-12-31T15:56:40.9596514Z [1m[92m   Compiling[0m serde v1.0.230
+2026-12-31T15:56:41.1961701Z [1m[92m   Compiling[0m icu_segmenter v2.4.0
+2026-12-31T15:56:44.8064272Z [1m[92m   Compiling[0m const-field-offset-macro v0.2.1
+2026-12-31T15:56:45.3702499Z [1m[92m   Compiling[0m const-field-offset v0.2.1
+2026-12-31T15:56:45.4605563Z [1m[92m   Compiling[0m parley_engine v0.12.0
+2026-12-31T15:56:46.8216074Z [1m[92m   Compiling[0m idna v1.1.0
+2026-12-31T15:56:48.0699126Z [1m[92m   Compiling[0m num_enum_derive v0.7.7
+2026-12-31T15:56:48.4875383Z [1m[92m   Compiling[0m vtable-macro v0.5.1
+2026-12-31T15:56:49.4911249Z [1m[92m   Compiling[0m pin-project-internal v1.2.0
+2026-12-31T15:56:49.5492072Z [1m[92m   Compiling[0m num_enum v0.7.7
+2026-12-31T15:56:49.6432389Z [1m[92m   Compiling[0m vtable v0.5.1
+2026-12-31T15:56:49.8249350Z [1m[92m   Compiling[0m lyon_extra v1.1.0
+2026-12-31T15:56:50.1023101Z [1m[92m   Compiling[0m url v2.5.9
+2026-12-31T15:56:51.2099744Z [1m[92m   Compiling[0m pin-project v1.2.0
+2026-12-31T15:56:51.2479637Z [1m[92m   Compiling[0m parley v0.12.0
+2026-12-31T15:56:52.7116634Z [1m[92m   Compiling[0m image v0.25.10
+2026-12-31T15:57:01.2431945Z [1m[92m   Compiling[0m skrifa v0.50.0
+2026-12-31T15:57:04.7665038Z [1m[92m   Compiling[0m i-slint-core-macros v1.19.1
+2026-12-31T15:57:05.7181070Z [1m[92m   Compiling[0m swash v0.2.11
+2026-12-31T15:57:07.5779919Z [1m[92m   Compiling[0m futures-macro v0.3.34
+2026-12-31T15:57:08.7203015Z [1m[92m   Compiling[0m futures-util v0.3.34
+2026-12-31T15:57:09.5776572Z [1m[92m   Compiling[0m i-slint-core v1.19.1
+2026-12-31T15:57:11.4229445Z [1m[92m   Compiling[0m i-slint-compiler v1.19.1
+2026-12-31T15:57:12.6281041Z [1m[92m   Compiling[0m femtovg v0.28.0
+2026-12-31T15:57:13.1760424Z [1m[92m   Compiling[0m tokio-macros v2.7.2
+2026-12-31T15:57:14.1256618Z [1m[92m   Compiling[0m keyboard-types v0.8.3
+2026-12-31T15:57:14.6719906Z [1m[92m   Compiling[0m tokio v1.55.1
+2026-12-31T15:57:17.1189173Z [1m[92m   Compiling[0m muda v0.21.2
+2026-12-31T15:57:19.2342362Z [1m[92m   Compiling[0m i-slint-renderer-software v1.19.1
+2026-12-31T15:57:21.7447850Z [1m[92m   Compiling[0m i-slint-renderer-femtovg v1.19.1
+2026-12-31T15:57:22.9135388Z [1m[92m   Compiling[0m num-bigint-dig v0.8.6
+2026-12-31T15:57:23.7829253Z [1m[92m   Compiling[0m glutin-winit v0.5.0
+2026-12-31T15:57:23.9834829Z [1m[92m   Compiling[0m futures-executor v0.3.34
+2026-12-31T15:57:24.2602139Z [1m[92m   Compiling[0m webbrowser v1.2.9
+2026-12-31T15:57:24.5597435Z [1m[92m   Compiling[0m toml v0.5.11
+2026-12-31T15:57:24.8274975Z [1m[92m   Compiling[0m i-slint-backend-selector v1.19.1
+2026-12-31T15:57:26.5335540Z [1m[92m   Compiling[0m accesskit_winit v0.34.3
+2026-12-31T15:57:26.6610828Z [1m[92m   Compiling[0m i-slint-backend-winit v1.19.1
+2026-12-31T15:57:26.6713519Z [1m[92m   Compiling[0m rsa v0.9.10
+2026-12-31T15:57:26.7281961Z [1m[92m   Compiling[0m keyboard-types v0.7.0
+2026-12-31T15:57:27.6394920Z [1m[92m   Compiling[0m winres v0.1.12
+2026-12-31T15:57:28.1319147Z [1m[92m   Compiling[0m futures v0.3.34
+2026-12-31T15:57:28.2087855Z [1m[92m   Compiling[0m internal-russh-forked-ssh-key v0.6.11+upstream-0.6.7
+2026-12-31T15:57:28.2917766Z [1m[92m   Compiling[0m pageant v0.1.0
+2026-12-31T15:57:29.2468151Z [1m[92m   Compiling[0m muda v0.15.3
+2026-12-31T15:57:30.8503259Z [1m[92m   Compiling[0m russh-util v0.52.0
+2026-12-31T15:57:30.9742298Z [1m[92m   Compiling[0m russh v0.54.5
+2026-12-31T15:57:31.6392172Z [1m[92m   Compiling[0m slint-build v1.19.1
+2026-12-31T15:57:32.2115925Z [1m[92m   Compiling[0m tray-icon v0.19.3
+2026-12-31T15:57:42.9952270Z [1m[92m   Compiling[0m slint-macros v1.19.1
+2026-12-31T15:57:42.9953255Z [1m[92m   Compiling[0m lagping v0.1.0 (D:\a\LagPing\LagPing\native)
+2026-12-31T15:57:45.1605301Z [1m[92m   Compiling[0m slint v1.19.1
+2026-12-31T15:57:50.4322383Z [1m[93mwarning[0m: lagping@0.1.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+2026-12-31T15:57:50.4324097Z [1m[93mwarning[0m: lagping@0.1.0:     --> D:\a\LagPing\LagPing\native\ui\main.slint:1678:45
+2026-12-31T15:57:50.4324998Z [1m[93mwarning[0m: lagping@0.1.0:      |
+2026-12-31T15:57:50.4325965Z [1m[93mwarning[0m: lagping@0.1.0: 1678 | ...                   viewport-width: max(self.width, 920px);
+2026-12-31T15:57:50.4327038Z [1m[93mwarning[0m: lagping@0.1.0:      |                       ^^^^^^^^^^^^^^
+2026-12-31T15:57:50.4327799Z [1m[93mwarning[0m: lagping@0.1.0:      |
+2026-12-31T15:57:50.4328941Z [1m[93mwarning[0m: lagping@0.1.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+2026-12-31T15:57:50.4330335Z [1m[93mwarning[0m: lagping@0.1.0:     --> D:\a\LagPing\LagPing\native\ui\main.slint:1679:45
+2026-12-31T15:57:50.4331186Z [1m[93mwarning[0m: lagping@0.1.0:      |
+2026-12-31T15:57:50.4332062Z [1m[93mwarning[0m: lagping@0.1.0: 1679 | ...                   viewport-height: parent.height;
+2026-12-31T15:57:50.4333248Z [1m[93mwarning[0m: lagping@0.1.0:      |                       ^^^^^^^^^^^^^^^
+2026-12-31T15:57:56.2419646Z [1m[91merror[E0277][0m[1m[97m: the trait bound `std::string::String: From<&zeroize::Zeroizing<std::string::String>>` is not satisfied[0m
+2026-12-31T15:57:56.2438464Z ##[error]   [1m[96m--> [0msrc\ssh_client.rs:685:56
+2026-12-31T15:57:56.2445500Z     [1m[96m|[0m
+2026-12-31T15:57:56.2446028Z [1m[96m685[0m [1m[96m|[0m         session.authenticate_password(&creds.username, &creds.password),
+2026-12-31T15:57:56.2447233Z     [1m[96m|[0m                 [1m[96m---------------------[0m                  [1m[91m^^^^^^^^^^^^^^^[0m [1m[91mthe trait `From<&zeroize::Zeroizing<std::string::String>>` is not implemented for `std::string::String`[0m
+2026-12-31T15:57:56.2448046Z     [1m[96m|[0m                 [1m[96m|[0m
+2026-12-31T15:57:56.2448491Z     [1m[96m|[0m                 [1m[96mrequired by a bound introduced by this call[0m
+2026-12-31T15:57:56.2448874Z     [1m[96m|[0m
+2026-12-31T15:57:56.2449478Z     [1m[96m= [0m[1m[97mhelp[0m: consider casting the `&zeroize::Zeroizing<std::string::String>` value to `&std::string::String`
+2026-12-31T15:57:56.2450669Z     [1m[96m= [0m[1m[97mnote[0m: required for `&zeroize::Zeroizing<std::string::String>` to implement `Into<std::string::String>`
+2026-12-31T15:57:56.2451442Z [1m[92mnote[0m: required by a bound in `russh::client::Handle::<H>::authenticate_password`
+2026-12-31T15:57:56.2452252Z    [1m[96m--> [0mC:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\russh-0.54.5\src\client\mod.rs:291:60
+2026-12-31T15:57:56.2452835Z     [1m[96m|[0m
+2026-12-31T15:57:56.2453151Z [1m[96m268[0m [1m[96m|[0m impl<H: Handler> Handle<H> {
+2026-12-31T15:57:56.2453484Z [1m[96m...[0m
+2026-12-31T15:57:56.2453932Z [1m[96m291[0m [1m[96m|[0m     pub async fn authenticate_password<U: Into<String>, P: Into<String>>(
+2026-12-31T15:57:56.2454816Z     [1m[96m|[0m                                                            [1m[92m^^^^^^^^^^^^[0m [1m[92mrequired by this bound in `Handle::<H>::authenticate_password`[0m
+2026-12-31T15:57:56.2455413Z [1m[96mhelp[0m: consider dereferencing here
+2026-12-31T15:57:56.2455719Z     [1m[96m|[0m
+2026-12-31T15:57:56.2456212Z [1m[96m685[0m [1m[96m| [0m        session.authenticate_password(&creds.username, &[92m*[0mcreds.password),
+2026-12-31T15:57:56.2456810Z     [1m[96m|[0m                                                         [92m+[0m
+2026-12-31T15:57:56.2457050Z 
+2026-12-31T15:58:05.9793744Z [1m[91merror[E0502][0m[1m[97m: cannot borrow `st.groups` as immutable because it is also borrowed as mutable[0m
+2026-12-31T15:58:05.9795785Z ##[error]    [1m[96m--> [0msrc\backend.rs:3779:27
+2026-12-31T15:58:05.9798333Z      [1m[96m|[0m
+2026-12-31T15:58:05.9798903Z [1m[96m3772[0m [1m[96m|[0m         let id = add_device(
+2026-12-31T15:58:05.9799905Z      [1m[96m|[0m                  [1m[96m----------[0m [1m[96mmutable borrow later used by call[0m
+2026-12-31T15:58:05.9800791Z [1m[96m3773[0m [1m[96m|[0m             &mut st,
+2026-12-31T15:58:05.9801654Z      [1m[96m|[0m             [1m[96m-------[0m [1m[96mmutable borrow occurs here[0m
+2026-12-31T15:58:05.9802449Z [1m[96m...[0m
+2026-12-31T15:58:05.9803104Z [1m[96m3779[0m [1m[96m|[0m                 group_id: st.groups[0].id.clone(),
+2026-12-31T15:58:05.9804175Z      [1m[96m|[0m                           [1m[91m^^^^^^^^^[0m [1m[91mimmutable borrow occurs here[0m
+2026-12-31T15:58:05.9805166Z 
+2026-12-31T15:58:14.8500962Z [1m[93mwarning[0m[1m[97m: unused variable: `worker`[0m
+2026-12-31T15:58:14.8504504Z ##[warning]    [1m[96m--> [0msrc\main.rs:3621:14
+2026-12-31T15:58:14.8506114Z      [1m[96m|[0m
+2026-12-31T15:58:14.8506720Z [1m[96m3621[0m [1m[96m|[0m     let Some(worker) = rt.ssh_worker.as_ref() else {
+2026-12-31T15:58:14.8507682Z      [1m[96m|[0m              [1m[93m^^^^^^[0m [1m[93mhelp: if this is intentional, prefix it with an underscore: `_worker`[0m
+2026-12-31T15:58:14.8508782Z      [1m[96m|[0m
+2026-12-31T15:58:14.8509416Z      [1m[96m= [0m[1m[97mnote[0m: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+2026-12-31T15:58:14.8509930Z 
+2026-12-31T15:58:15.3282138Z [1m[97mSome errors have detailed explanations: E0277, E0502.[0m
+2026-12-31T15:58:15.3283289Z [1m[97mFor more information about an error, try `rustc --explain E0277`.[0m
+2026-12-31T15:58:15.3573536Z [1m[93mwarning[0m: `lagping` (bin "lagping" test) generated 1 warning
+2026-12-31T15:58:15.3575358Z [1m[93mwarning[0m: lagping@0.1.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+2026-12-31T15:58:15.3576621Z [1m[93mwarning[0m: lagping@0.1.0:     --> D:\a\LagPing\LagPing\native\ui\main.slint:1678:45
+2026-12-31T15:58:15.3577732Z [1m[93mwarning[0m: lagping@0.1.0:      |
+2026-12-31T15:58:15.3579027Z [1m[93mwarning[0m: lagping@0.1.0: 1678 | ...                   viewport-width: max(self.width, 920px);
+2026-12-31T15:58:15.3580459Z [1m[93mwarning[0m: lagping@0.1.0:      |                       ^^^^^^^^^^^^^^
+2026-12-31T15:58:15.3581868Z [1m[93mwarning[0m: lagping@0.1.0:      |
+2026-12-31T15:58:15.3583545Z [1m[93mwarning[0m: lagping@0.1.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+2026-12-31T15:58:15.3585650Z [1m[93mwarning[0m: lagping@0.1.0:     --> D:\a\LagPing\LagPing\native\ui\main.slint:1679:45
+2026-12-31T15:58:15.3587045Z [1m[93mwarning[0m: lagping@0.1.0:      |
+2026-12-31T15:58:15.3588496Z [1m[93mwarning[0m: lagping@0.1.0: 1679 | ...                   viewport-height: parent.height;
+2026-12-31T15:58:15.3589539Z [1m[93mwarning[0m: lagping@0.1.0:      |                       ^^^^^^^^^^^^^^^
+2026-12-31T15:58:15.3590425Z [1m[91merror[0m: could not compile `lagping` (bin "lagping" test) due to 2 previous errors; 1 warning emitted
+2026-12-31T15:58:15.6404605Z ##[error]Process completed with exit code 1.
+2026-12-31T15:58:15.6710763Z Post job cleanup.
+2026-12-31T15:58:15.8329206Z ##[group]Cache Configuration
+2026-12-31T15:58:15.8331024Z Cache Provider:
+2026-12-31T15:58:15.8331783Z     github
+2026-12-31T15:58:15.8332297Z Workspaces:
+2026-12-31T15:58:15.8332839Z     D:\a\LagPing\LagPing\native
+2026-12-31T15:58:15.8333496Z Cache Paths:
+2026-12-31T15:58:15.8333992Z     C:\Users\runneradmin\.cargo\bin
+2026-12-31T15:58:15.8334504Z     C:\Users\runneradmin\.cargo\.crates.toml
+2026-12-31T15:58:15.8334962Z     C:\Users\runneradmin\.cargo\.crates2.json
+2026-12-31T15:58:15.8335395Z     C:\Users\runneradmin\.cargo\registry
+2026-12-31T15:58:15.8335794Z     C:\Users\runneradmin\.cargo\git
+2026-12-31T15:58:15.8336202Z     D:\a\LagPing\LagPing\native\target
+2026-12-31T15:58:15.8336766Z Restore Key:
+2026-12-31T15:58:15.8337282Z     v0-rust-build-windows-Windows_NT-x64-dd712715
+2026-12-31T15:58:15.8337834Z Cache Key:
+2026-12-31T15:58:15.8338156Z     v0-rust-build-windows-Windows_NT-x64-dd712715-8c44d212
+2026-12-31T15:58:15.8338605Z .. Prefix:
+2026-12-31T15:58:15.8338869Z   - v0-rust-build-windows-Windows_NT-x64
+2026-12-31T15:58:15.8339231Z .. Environment considered:
+2026-12-31T15:58:15.8339520Z   - Rust Versions:
+2026-12-31T15:58:15.8339931Z     - 1.101.0 x86_64-pc-windows-msvc 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+2026-12-31T15:58:15.8340424Z   - CARGO_INCREMENTAL
+2026-12-31T15:58:15.8340699Z   - CARGO_PROFILE_DEV_DEBUG
+2026-12-31T15:58:15.8341009Z   - CARGO_REGISTRIES_CRATES_IO_PROTOCOL
+2026-12-31T15:58:15.8341350Z   - CARGO_TERM_COLOR
+2026-12-31T15:58:15.8341645Z   - CARGO_UNSTABLE_SPARSE_REGISTRY
+2026-12-31T15:58:15.8341955Z   - RUST_BACKTRACE
+2026-12-31T15:58:15.8342253Z .. Lockfiles considered:
+2026-12-31T15:58:15.8342565Z   - D:\a\LagPing\LagPing\native\Cargo.toml
+2026-12-31T15:58:15.8343099Z ##[endgroup]
+2026-12-31T15:58:15.8343243Z 
+2026-12-31T15:58:40.3786889Z ... Cleaning D:\a\LagPing\LagPing\native\target ...
+2026-12-31T15:58:40.4032094Z ... Cleaning cargo registry (cache-all-crates: false) ...
+2026-12-31T15:58:51.0901882Z ... Cleaning cargo/bin ...
+2026-12-31T15:58:51.0951234Z ... Cleaning cargo git cache ...
+2026-12-31T15:58:51.0957458Z ... Saving cache ...
+2026-12-31T15:58:51.1967060Z [command]"C:\Program Files\Git\usr\bin\tar.exe" --posix -cf cache.tzst --exclude cache.tzst -P -C D:/a/LagPing/LagPing --files-from manifest.txt --force-local --use-compress-program "zstd -T0"
+2026-12-31T16:00:37.3282797Z Sent 0 of 2334466371 (0.0%), 0.0 MBs/sec
+2026-12-31T16:00:38.3293201Z Sent 536870912 of 2334466371 (23.0%), 255.9 MBs/sec
+2026-12-31T16:00:39.3298056Z Sent 738197504 of 2334466371 (31.6%), 234.5 MBs/sec
+2026-12-31T16:00:40.3348218Z Sent 1073741824 of 2334466371 (46.0%), 255.9 MBs/sec
+2026-12-31T16:00:41.3356022Z Sent 1543503872 of 2334466371 (66.1%), 294.3 MBs/sec
+2026-12-31T16:00:42.3345796Z Sent 2013265920 of 2334466371 (86.2%), 319.8 MBs/sec
+2026-12-31T16:00:43.3397292Z Sent 2267357507 of 2334466371 (97.1%), 308.4 MBs/sec
+2026-12-31T16:00:43.4355343Z Sent 2334466371 of 2334466371 (100.0%), 313.2 MBs/sec
+2026-12-31T16:00:43.8167018Z Post job cleanup.
+2026-12-31T16:00:43.8442215Z Post job cleanup.
+2026-12-31T16:00:44.0674088Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-31T16:00:44.1375411Z git version 2.56.1.windows.2
+2026-12-31T16:00:44.1459261Z Temporarily overriding HOME='D:\a\_temp\9fe8716b-65b2-45d5-960a-00afa155cc03' before making global git config changes
+2026-12-31T16:00:44.1461050Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-31T16:00:44.1477278Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\LagPing\LagPing
+2026-12-31T16:00:44.1894301Z Removing SSH command configuration
+2026-12-31T16:00:44.1905450Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-31T16:00:44.2281972Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-31T16:00:44.8565878Z Removing HTTP extra header
+2026-12-31T16:00:44.8581878Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-31T16:00:44.9003224Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-31T16:00:45.4413790Z Removing includeIf entries pointing to credentials config files
+2026-12-31T16:00:45.4426767Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-31T16:00:45.4759619Z includeif.gitdir:D:/a/LagPing/LagPing/.git.path
+2026-12-31T16:00:45.4760370Z includeif.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path
+2026-12-31T16:00:45.4761067Z includeif.gitdir:/github/workspace/.git.path
+2026-12-31T16:00:45.4762755Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-31T16:00:45.4799104Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/LagPing/LagPing/.git.path
+2026-12-31T16:00:45.5119101Z D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.5161792Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/LagPing/LagPing/.git.path D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.5518327Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path
+2026-12-31T16:00:45.5839588Z D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.5886865Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/LagPing/LagPing/.git/worktrees/*.path D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.6263051Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-31T16:00:45.6586217Z /github/runner_temp/git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.6625796Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.6991852Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-31T16:00:45.7313040Z /github/runner_temp/git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.7353213Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config
+2026-12-31T16:00:45.7718278Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-31T16:00:46.3038708Z Removing credentials config 'D:\a\_temp\git-credentials-13c4303c-7372-4041-b5ea-ef716142d659.config'
+2026-12-31T16:00:46.3315992Z Cleaning up orphan processes
+2026-12-31T16:00:46.3577868Z Terminate orphan process: pid (7696) (vctip)
