@@ -1,5 +1,7 @@
+use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -60,6 +62,8 @@ pub fn fallback_tcp_ports(configured_port: u16, protocol: ProtocolType) -> Vec<u
     }
 }
 
+const DNS_TIMEOUT_MS: u64 = 3_000;
+
 fn resolve_ip(host: &str) -> Option<IpAddr> {
     let clean = host.trim();
     if clean.is_empty() {
@@ -68,18 +72,26 @@ fn resolve_ip(host: &str) -> Option<IpAddr> {
     if let Ok(ip) = clean.parse::<IpAddr>() {
         return Some(ip);
     }
-    (clean, 0)
-        .to_socket_addrs()
+    let host_owned = clean.to_string();
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let res = (host_owned.as_str(), 0)
+            .to_socket_addrs()
+            .ok()
+            .and_then(|mut iter| {
+                // Priorizar IPv4 para compatibilidad con IcmpSendEcho
+                let addrs: Vec<SocketAddr> = iter.by_ref().collect();
+                addrs
+                    .iter()
+                    .find(|a| a.is_ipv4())
+                    .or_else(|| addrs.first())
+                    .map(|a| a.ip())
+            });
+        let _ = tx.send(res);
+    });
+    rx.recv_timeout(Duration::from_millis(DNS_TIMEOUT_MS))
         .ok()
-        .and_then(|mut iter| {
-            // Priorizar IPv4 para compatibilidad con IcmpSendEcho
-            let addrs: Vec<SocketAddr> = iter.by_ref().collect();
-            addrs
-                .iter()
-                .find(|a| a.is_ipv4())
-                .or_else(|| addrs.first())
-                .map(|a| a.ip())
-        })
+        .flatten()
 }
 
 fn probe_tcp_once(ip: IpAddr, port: u16) -> Option<f64> {
@@ -247,24 +259,55 @@ pub fn probe_device(target: &ProbeTarget) -> ProbeResult {
     }
 }
 
-/// Lanza un lote de sondeo real en segundo plano sin bloquear el hilo de interfaz.
+/// Lanza un lote de sondeo real usando un pool fijo de trabajadores sin barrera por lotes.
+#[allow(dead_code)]
 pub fn spawn_probe_batch(targets: Vec<ProbeTarget>) -> Receiver<Vec<ProbeResult>> {
+    spawn_probe_batch_with_notify(targets, None)
+}
+
+pub fn spawn_probe_batch_with_notify(
+    targets: Vec<ProbeTarget>,
+    notify: Option<Arc<dyn Fn() + Send + Sync>>,
+) -> Receiver<Vec<ProbeResult>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let mut all_results = Vec::with_capacity(targets.len());
-        for chunk in targets.chunks(MAX_CONCURRENT_WORKERS) {
-            let mut handles = Vec::with_capacity(chunk.len());
-            for target in chunk {
-                let t = target.clone();
-                handles.push(thread::spawn(move || probe_device(&t)));
+        let total = targets.len();
+        if total == 0 {
+            let _ = tx.send(Vec::new());
+            if let Some(n) = notify {
+                n();
             }
-            for h in handles {
-                if let Ok(res) = h.join() {
-                    all_results.push(res);
-                }
-            }
+            return;
         }
-        let _ = tx.send(all_results);
+        let workers = total.min(MAX_CONCURRENT_WORKERS).max(1);
+        let queue = Arc::new(Mutex::new(VecDeque::from(targets)));
+        let results = Arc::new(Mutex::new(Vec::with_capacity(total)));
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let q = queue.clone();
+            let r = results.clone();
+            handles.push(thread::spawn(move || loop {
+                let next = q.lock().ok().and_then(|mut d| d.pop_front());
+                let Some(target) = next else {
+                    break;
+                };
+                let res = probe_device(&target);
+                if let Ok(mut out) = r.lock() {
+                    out.push(res);
+                }
+            }));
+        }
+        for h in handles {
+            let _ = h.join();
+        }
+        let collected = results
+            .lock()
+            .map(|mut v| std::mem::take(&mut *v))
+            .unwrap_or_default();
+        let _ = tx.send(collected);
+        if let Some(n) = notify {
+            n();
+        }
     });
     rx
 }

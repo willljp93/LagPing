@@ -1,4 +1,4 @@
-// Tipos planos compatibles 1:1 con structs y enums de Rust (Tauri / Slint)
+// Tipos planos compatibles 1:1 con structs y enums de Rust + Slint
 
 export type DeviceType = 'wan' | 'mikrotik' | 'ubnt' | 'switch' | 'ap_wifi' | 'pc';
 

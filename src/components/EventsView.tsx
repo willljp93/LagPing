@@ -47,7 +47,7 @@ export function EventsView({
                 onClick={() => setSeverityFilter(item.id)}
                 className="fluent-focus h-8 px-3 rounded-[6px] text-xs font-medium border transition-colors whitespace-nowrap shrink-0"
                 style={{
-                  backgroundColor: active ? 'var(--np-accent-soft)' : 'var(--np-surface)',
+                  backgroundColor: active ? 'var(--np-accent-soft)' : 'var(--np-surface-bg)',
                   borderColor: active ? 'var(--np-accent)' : 'var(--np-border)',
                   color: active ? 'var(--np-accent)' : 'var(--np-text-muted)',
                 }}

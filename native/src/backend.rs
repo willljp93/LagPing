@@ -1,9 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::models::{
     AccentPresetId, AppSettings, AppState, CardColumnsOption, CardSizeOption, CredentialMode,
@@ -26,17 +29,26 @@ const MAX_EVENTS: usize = 160;
 // Nunca se serializa ni escribe en disco.
 // -----------------------------------------------------------------------------
 
+const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+static ID_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+pub fn next_id(prefix: &str) -> String {
+    let seq = ID_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{}-{}", prefix, now_ms(), seq)
+}
+
 #[derive(Default)]
 pub struct SessionSecrets {
-    profiles: HashMap<String, String>,
-    devices: HashMap<String, String>,
+    profiles: HashMap<String, Zeroizing<String>>,
+    devices: HashMap<String, Zeroizing<String>>,
 }
 
 impl SessionSecrets {
     pub fn set_profile_secret(&mut self, profile_id: &str, secret: Option<&str>) {
         if let Some(s) = secret {
             if !s.is_empty() {
-                self.profiles.insert(profile_id.to_string(), s.to_string());
+                self.profiles
+                    .insert(profile_id.to_string(), Zeroizing::new(s.to_string()));
             }
         }
     }
@@ -45,7 +57,7 @@ impl SessionSecrets {
         self.profiles.contains_key(profile_id)
     }
 
-    pub fn get_profile_secret(&self, profile_id: &str) -> Option<String> {
+    pub fn get_profile_secret(&self, profile_id: &str) -> Option<Zeroizing<String>> {
         self.profiles.get(profile_id).cloned()
     }
 
@@ -56,7 +68,8 @@ impl SessionSecrets {
     pub fn set_device_secret(&mut self, device_id: &str, secret: Option<&str>) {
         if let Some(s) = secret {
             if !s.is_empty() {
-                self.devices.insert(device_id.to_string(), s.to_string());
+                self.devices
+                    .insert(device_id.to_string(), Zeroizing::new(s.to_string()));
             }
         }
     }
@@ -65,7 +78,7 @@ impl SessionSecrets {
         self.devices.contains_key(device_id)
     }
 
-    pub fn get_device_secret(&self, device_id: &str) -> Option<String> {
+    pub fn get_device_secret(&self, device_id: &str) -> Option<Zeroizing<String>> {
         self.devices.get(device_id).cloned()
     }
 
@@ -1834,7 +1847,12 @@ pub fn compute_dashboard_summary(state: &AppState) -> DashboardSummary {
 
     for d in &state.devices {
         match d.status {
-            DeviceStatus::Online => s.online += 1,
+            DeviceStatus::Online => {
+                // En modo real, un equipo aún sin muestras no se cuenta como "En línea".
+                if state.settings.simulation_mode || !d.history.is_empty() {
+                    s.online += 1;
+                }
+            }
             DeviceStatus::Degraded => s.degraded += 1,
             DeviceStatus::Offline => s.offline += 1,
             DeviceStatus::Paused => s.paused += 1,
@@ -1934,7 +1952,7 @@ pub fn add_device(
     }
     let caps = element_capabilities(input.device_type);
     let now = now_ms();
-    let id = format!("dev-{}", now);
+    let id = next_id("dev");
     let proto = if caps.allowed_protocols.contains(&input.protocol) {
         input.protocol
     } else {
@@ -1977,6 +1995,7 @@ pub fn add_device(
     if !state.settings.simulation_mode {
         dev.history.clear();
         dev.metrics.local_ms = None;
+        dev.metrics.jitter_ms = 0.0;
         dev.metrics.internet_ms = None;
         dev.metrics.packet_loss_pct = 0.0;
         dev.metrics.external_packet_loss_pct = None;
@@ -2004,7 +2023,7 @@ pub fn add_device(
     dev.save_in_windows = caps.supports_credentials && input.save_in_windows;
     dev.ssh_legacy_algos = caps.supports_ssh_terminal && input.ssh_legacy_algos;
     if caps.supports_credentials && input.credential_mode == CredentialMode::Custom {
-        if let Some(pwd) = input.session_password.as_deref() {
+        if let Some(pwd) = input.session_password.as_ref().map(|p| p.as_str()) {
             if !pwd.is_empty() {
                 secrets.set_device_secret(&id, Some(pwd));
                 if dev.save_in_windows {
@@ -2086,7 +2105,7 @@ pub fn update_device(
     dev.ssh_legacy_algos = caps.supports_ssh_terminal && input.ssh_legacy_algos;
     let now_remote_active = effective_remote_ping_enabled(dev);
 
-    // Si cambió el host o tipo, limpiar métricas previas para no mezclar resultados obsoletos
+    // Si cambió el host o tipo, limpiar métricas previas (locales, WAN y sistema) para no mezclar resultados obsoletos
     if prev_host != dev.host || prev_type != dev.device_type {
         dev.history.clear();
         dev.metrics.local_ms = None;
@@ -2095,10 +2114,28 @@ pub fn update_device(
         dev.metrics.max_local_ms = None;
         dev.metrics.packet_loss_pct = 0.0;
         dev.metrics.jitter_ms = 0.0;
+        dev.metrics.internet_ms = None;
+        dev.metrics.external_packet_loss_pct = None;
+        dev.metrics.avg_internet_ms = None;
+        dev.metrics.min_internet_ms = None;
+        dev.metrics.max_internet_ms = None;
+        dev.metrics.external_last_checked_ts = None;
+        dev.metrics.cpu_pct = None;
+        dev.metrics.uptime_text = "—".to_string();
+        dev.firmware = "—".to_string();
         dev.metrics.local_probe_method.clear();
         dev.metrics.last_resolved_ip = None;
         dev.metrics.last_dns_error = None;
         dev.detected_interfaces.clear();
+        dev.metrics.external_status = if !caps.supports_remote_ping {
+            ExternalCheckStatus::Unavailable
+        } else if !now_remote_active {
+            ExternalCheckStatus::Disabled
+        } else if sim_mode {
+            ExternalCheckStatus::InsufficientData
+        } else {
+            ExternalCheckStatus::PendingSsh
+        };
     }
 
     // Si se deshabilitó el ping remoto o el tipo no lo soporta, detener comprobación y limpiar métricas activas
@@ -2120,7 +2157,13 @@ pub fn update_device(
     {
         dev.metrics.internet_ms = None;
         dev.metrics.external_packet_loss_pct = None;
+        dev.metrics.avg_internet_ms = None;
+        dev.metrics.min_internet_ms = None;
+        dev.metrics.max_internet_ms = None;
         dev.metrics.external_last_checked_ts = None;
+        for sample in &mut dev.history {
+            sample.internet_ms = None;
+        }
         dev.metrics.external_status = if sim_mode {
             ExternalCheckStatus::InsufficientData
         } else {
@@ -2137,7 +2180,7 @@ pub fn update_device(
     let dev_mode = dev.credential_mode;
 
     if caps.supports_credentials && dev_mode == CredentialMode::Custom {
-        if let Some(pwd) = input.session_password.as_deref() {
+        if let Some(pwd) = input.session_password.as_ref().map(|p| p.as_str()) {
             if !pwd.is_empty() {
                 secrets.set_device_secret(device_id, Some(pwd));
             }
@@ -2206,7 +2249,7 @@ pub fn add_group(state: &mut AppState, name: &str) -> Result<String, String> {
     if clean.is_empty() {
         return Err("Escribe un nombre para el grupo.".to_string());
     }
-    let id = format!("grp-{}", now_ms());
+    let id = next_id("grp");
     let next_order = state.groups.iter().map(|g| g.order).max().unwrap_or(0) + 1;
     state.groups.push(DeviceGroup {
         id: id.clone(),
@@ -2286,7 +2329,7 @@ pub fn assign_profile_to_group(
     }
     let mut count = 0usize;
     for d in &mut state.devices {
-        if d.group_id == group_id {
+        if d.group_id == group_id && element_capabilities(d.device_type).supports_credentials {
             d.credential_mode = CredentialMode::Shared;
             d.credential_profile_id = Some(profile_id.to_string());
             count += 1;
@@ -2307,7 +2350,7 @@ pub fn add_credential_profile(
     if name.trim().is_empty() || username.trim().is_empty() {
         return Err("Nombre y usuario son obligatorios.".to_string());
     }
-    let id = format!("cred-{}", now_ms());
+    let id = next_id("cred");
     let clean_user = username.trim().to_string();
     state.credential_profiles.push(CredentialProfile {
         id: id.clone(),
@@ -2922,47 +2965,212 @@ pub fn build_export_json(state: &AppState) -> Result<String, String> {
     serde_json::to_string_pretty(&payload).map_err(|e| format!("No se pudo generar la copia: {}", e))
 }
 
+pub fn atomic_write_text(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("No se pudo crear la carpeta de datos: {}", e))?;
+        }
+    }
+    let tmp_name = format!(
+        "{}.tmp",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("lagping")
+    );
+    let tmp_path = path.with_file_name(tmp_name);
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = fs::File::create(&tmp_path)?;
+        f.write_all(content.as_bytes())?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("No se pudo escribir archivo temporal: {}", e));
+    }
+    fs::rename(&tmp_path, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        format!("No se pudo reemplazar el archivo de datos: {}", e)
+    })
+}
+
+fn break_parent_cycles(devices: &mut [NetworkDevice]) {
+    let valid_ids: HashSet<String> = devices.iter().map(|d| d.id.clone()).collect();
+    let parent_map: HashMap<String, Option<String>> = devices
+        .iter()
+        .map(|d| {
+            let p = d
+                .parent_id
+                .clone()
+                .filter(|pid| pid != &d.id && valid_ids.contains(pid));
+            (d.id.clone(), p)
+        })
+        .collect();
+
+    for d in devices.iter_mut() {
+        let mut current = d
+            .parent_id
+            .clone()
+            .filter(|pid| pid != &d.id && valid_ids.contains(pid));
+        if let Some(start_parent) = current.clone() {
+            let mut visited = HashSet::new();
+            visited.insert(d.id.clone());
+            let mut has_cycle = false;
+            while let Some(pid) = current {
+                if !visited.insert(pid.clone()) {
+                    has_cycle = true;
+                    break;
+                }
+                current = parent_map.get(&pid).and_then(|x| x.clone());
+            }
+            d.parent_id = if has_cycle { None } else { Some(start_parent) };
+        } else {
+            d.parent_id = None;
+        }
+    }
+}
+
 pub fn parse_import_json(raw: &str) -> Result<AppState, String> {
+    if raw.len() > MAX_IMPORT_BYTES {
+        return Err("El archivo excede el límite máximo permitido (10 MB).".to_string());
+    }
     let parsed: SerializableExport =
         serde_json::from_str(raw).map_err(|e| format!("Archivo inválido: {}", e))?;
     if parsed.groups.is_empty() {
         return Err("El archivo debe incluir al menos un grupo.".to_string());
     }
-    let mut devices = parsed.devices;
-    for d in &mut devices {
-        sanitize_device_for_capabilities(d);
+
+    let mut groups = Vec::with_capacity(parsed.groups.len());
+    let mut seen_groups = HashSet::new();
+    for g in parsed.groups {
+        if !g.id.trim().is_empty() && seen_groups.insert(g.id.clone()) {
+            groups.push(g);
+        }
     }
+    if groups.is_empty() {
+        return Err("El archivo debe incluir al menos un grupo válido.".to_string());
+    }
+    let fallback_group_id = groups[0].id.clone();
+
+    let mut credential_profiles = Vec::with_capacity(parsed.credential_profiles.len());
+    let mut seen_profiles = HashSet::new();
+    for p in parsed.credential_profiles {
+        if !p.id.trim().is_empty() && seen_profiles.insert(p.id.clone()) {
+            credential_profiles.push(p);
+        }
+    }
+
+    let mut devices = Vec::with_capacity(parsed.devices.len());
+    let mut seen_devices = HashSet::new();
+    for mut d in parsed.devices {
+        if d.id.trim().is_empty() || !seen_devices.insert(d.id.clone()) {
+            d.id = next_id("dev");
+            seen_devices.insert(d.id.clone());
+        }
+        if !seen_groups.contains(&d.group_id) {
+            d.group_id = fallback_group_id.clone();
+        }
+        if d.credential_mode == CredentialMode::Shared {
+            let valid_prof = d
+                .credential_profile_id
+                .as_deref()
+                .map(|pid| seen_profiles.contains(pid))
+                .unwrap_or(false);
+            if !valid_prof {
+                d.credential_mode = CredentialMode::None;
+                d.credential_profile_id = None;
+            }
+        }
+        d.warn_local_ms = d.warn_local_ms.max(5.0);
+        d.warn_internet_ms = d.warn_internet_ms.max(10.0);
+        if d.history.len() > MAX_HISTORY_SAMPLES {
+            let drop_n = d.history.len() - MAX_HISTORY_SAMPLES;
+            d.history.drain(0..drop_n);
+        }
+        sanitize_device_for_capabilities(&mut d);
+        devices.push(d);
+    }
+    break_parent_cycles(&mut devices);
+
+    let mut events = parsed.events;
+    if events.len() > MAX_EVENTS {
+        events.truncate(MAX_EVENTS);
+    }
+
+    let mut settings = parsed.settings;
+    settings.poll_interval_sec = settings.poll_interval_sec.clamp(2, 300);
+    settings.ssh_poll_interval_sec = settings.ssh_poll_interval_sec.clamp(15, 600);
+
     Ok(AppState {
         schema_version: SCHEMA_VERSION,
         devices,
-        groups: parsed.groups,
-        credential_profiles: parsed.credential_profiles,
-        events: parsed.events,
-        settings: parsed.settings,
+        groups,
+        credential_profiles,
+        events,
+        settings,
     })
 }
 
-pub fn load_state() -> AppState {
-    let path = state_file_path();
-    if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(st) = parse_import_json(&raw) {
-            return st;
+pub fn load_state_from_path(path: &Path) -> (AppState, Option<String>) {
+    match fs::read_to_string(path) {
+        Ok(raw) => match parse_import_json(&raw) {
+            Ok(st) => (st, None),
+            Err(err) => {
+                let backup = path.with_file_name(format!(
+                    "{}.corrupt",
+                    path.file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("state.json")
+                ));
+                let _ = fs::copy(path, &backup);
+                let mut initial = create_initial_state();
+                initial.settings.simulation_mode = false;
+                initial.events.clear();
+                clear_metrics_for_real_mode(&mut initial);
+                (
+                    initial,
+                    Some(format!(
+                        "Se detectó un archivo de estado dañado ({}). Se respaldó una copia y se inició limpio.",
+                        err
+                    )),
+                )
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let mut initial = create_initial_state();
+            initial.settings.simulation_mode = false;
+            initial.events.clear();
+            clear_metrics_for_real_mode(&mut initial);
+            (initial, None)
+        }
+        Err(e) => {
+            let mut initial = create_initial_state();
+            initial.settings.simulation_mode = false;
+            initial.events.clear();
+            clear_metrics_for_real_mode(&mut initial);
+            (
+                initial,
+                Some(format!("No se pudo leer el estado guardado: {}", e)),
+            )
         }
     }
-    let mut initial = create_initial_state();
-    initial.settings.simulation_mode = false;
-    initial.events.clear();
-    clear_metrics_for_real_mode(&mut initial);
-    initial
+}
+
+pub fn load_state_with_warning() -> (AppState, Option<String>) {
+    let path = state_file_path();
+    load_state_from_path(&path)
+}
+
+#[cfg(test)]
+pub fn load_state() -> AppState {
+    load_state_with_warning().0
 }
 
 pub fn save_state(state: &AppState) {
     let path = state_file_path();
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
     if let Ok(json) = build_export_json(state) {
-        let _ = fs::write(path, json);
+        let _ = atomic_write_text(&path, &json);
     }
 }
 
@@ -3069,8 +3277,12 @@ mod tests {
             .filter(|d| d.group_id == "grp-hosts")
             .all(|d| d.paused && d.status == DeviceStatus::Paused));
 
-        let updated = assign_profile_to_group(&mut st, "grp-hosts", "cred-mikrotik").unwrap();
-        assert_eq!(updated, 2);
+        // grp-hosts solo tiene PC y destino por dominio (sin soporte de credenciales SSH)
+        let skipped = assign_profile_to_group(&mut st, "grp-hosts", "cred-mikrotik").unwrap();
+        assert_eq!(skipped, 0);
+        // grp-core incluye equipos compatibles con credenciales
+        let updated = assign_profile_to_group(&mut st, "grp-core", "cred-mikrotik").unwrap();
+        assert!(updated >= 1);
     }
 
     #[test]
@@ -3311,7 +3523,7 @@ mod tests {
                 username: "admin".into(),
                 credential_mode: CredentialMode::Custom,
                 credential_profile_id: None,
-                session_password: Some("no_usar".into()),
+                session_password: Some(Zeroizing::new("no_usar".into())),
                 save_in_windows: true,
                 ssh_legacy_algos: true,
                 internet_target: "1.1.1.1".into(),
@@ -3541,5 +3753,145 @@ mod tests {
         assert!(!json.contains("password"));
         assert!(!json.contains("sessionPassword"));
         assert!(json.contains("saveInWindows"));
+    }
+
+    #[test]
+    fn next_id_is_monotonic_and_unique() {
+        let a = next_id("dev");
+        let b = next_id("dev");
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn add_device_real_mode_clears_jitter_and_online_kpi() {
+        let mut st = create_initial_state();
+        st.settings.simulation_mode = false;
+        st.devices.clear();
+        let mut secrets = SessionSecrets::default();
+        let mut rng = Rng::new(99);
+        let id = add_device(
+            &mut st,
+            &mut secrets,
+            DeviceFormInput {
+                name: "MK Real".into(),
+                host: "10.0.0.1".into(),
+                device_type: DeviceType::Mikrotik,
+                group_id: st.groups[0].id.clone(),
+                parent_id: None,
+                protocol: ProtocolType::Ssh,
+                port: 22,
+                username: "admin".into(),
+                credential_mode: CredentialMode::None,
+                credential_profile_id: None,
+                session_password: None,
+                save_in_windows: false,
+                ssh_legacy_algos: false,
+                internet_target: "1.1.1.1".into(),
+                supports_internet_ping: true,
+                outbound_interface: "default".into(),
+                wan_interface_label: String::new(),
+                warn_local_ms: 40.0,
+                warn_internet_ms: 95.0,
+                model: String::new(),
+                notes: String::new(),
+            },
+            &mut rng,
+        )
+        .unwrap();
+        let dev = st.devices.iter().find(|d| d.id == id).unwrap();
+        assert_eq!(dev.metrics.jitter_ms, 0.0);
+        assert!(dev.history.is_empty());
+        assert_eq!(compute_dashboard_summary(&st).online, 0);
+    }
+
+    #[test]
+    fn update_device_clears_stale_wan_and_system_metrics() {
+        let mut st = create_initial_state();
+        let mut secrets = SessionSecrets::default();
+        let mk_before = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap().clone();
+        assert!(mk_before.metrics.internet_ms.is_some());
+
+        update_device(
+            &mut st,
+            &mut secrets,
+            "dev-mk-core",
+            DeviceFormInput {
+                name: mk_before.name,
+                host: "10.99.99.1".into(),
+                device_type: mk_before.device_type,
+                group_id: mk_before.group_id,
+                parent_id: mk_before.parent_id,
+                protocol: mk_before.protocol,
+                port: mk_before.port,
+                username: mk_before.username,
+                credential_mode: mk_before.credential_mode,
+                credential_profile_id: mk_before.credential_profile_id,
+                session_password: None,
+                save_in_windows: mk_before.save_in_windows,
+                ssh_legacy_algos: mk_before.ssh_legacy_algos,
+                internet_target: mk_before.internet_target,
+                supports_internet_ping: true,
+                outbound_interface: mk_before.outbound_interface,
+                wan_interface_label: mk_before.wan_interface_label,
+                warn_local_ms: mk_before.warn_local_ms,
+                warn_internet_ms: mk_before.warn_internet_ms,
+                model: mk_before.model,
+                notes: mk_before.notes,
+            },
+        )
+        .unwrap();
+        let mk_after = st.devices.iter().find(|d| d.id == "dev-mk-core").unwrap();
+        assert_eq!(mk_after.metrics.internet_ms, None);
+        assert_eq!(mk_after.metrics.avg_internet_ms, None);
+        assert_eq!(mk_after.metrics.cpu_pct, None);
+        assert_eq!(mk_after.metrics.uptime_text, "—");
+    }
+
+    #[test]
+    fn parse_import_json_sanitizes_cycles_duplicates_and_bounds() {
+        let mut st = create_initial_state();
+        st.settings.poll_interval_sec = 0;
+        st.settings.ssh_poll_interval_sec = 1;
+        st.devices[0].parent_id = Some(st.devices[1].id.clone());
+        st.devices[1].parent_id = Some(st.devices[0].id.clone());
+        st.devices[2].id = st.devices[0].id.clone();
+        st.devices[2].group_id = "grp-inexistente".into();
+
+        let json = build_export_json(&st).unwrap();
+        let imported = parse_import_json(&json).unwrap();
+        assert_eq!(imported.settings.poll_interval_sec, 2);
+        assert_eq!(imported.settings.ssh_poll_interval_sec, 15);
+
+        let unique_ids: HashSet<_> = imported.devices.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(unique_ids.len(), imported.devices.len());
+        assert!(imported.devices.iter().all(|d| d.parent_id.is_none() || imported.devices.iter().any(|p| Some(p.id.as_str()) == d.parent_id.as_deref())));
+        assert!(imported.devices.iter().all(|d| imported.groups.iter().any(|g| g.id == d.group_id)));
+    }
+
+    #[test]
+    fn load_state_backs_up_corrupt_file_with_warning() {
+        let path = std::env::temp_dir().join(format!("lagping_corrupt_test_{}.json", now_ms()));
+        let backup = path.with_file_name(format!(
+            "{}.corrupt",
+            path.file_name().unwrap().to_str().unwrap()
+        ));
+        let _ = fs::write(&path, "{ invalid json");
+        let (_, warning) = load_state_from_path(&path);
+        assert!(warning.is_some());
+        assert!(backup.exists());
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&backup);
+    }
+
+    #[test]
+    fn redacted_debug_never_exposes_ssh_passwords() {
+        let creds = SshCredentials {
+            username: "admin".into(),
+            password: Zeroizing::new("SUPER_CLAVE_999".into()),
+            legacy_algos: false,
+        };
+        let dbg = format!("{:?}", creds);
+        assert!(!dbg.contains("SUPER_CLAVE_999"));
+        assert!(dbg.contains("<redacted>"));
     }
 }

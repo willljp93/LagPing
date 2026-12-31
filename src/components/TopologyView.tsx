@@ -114,7 +114,7 @@ export function TopologyView({
                   width="60"
                   height="16"
                   rx="4"
-                  fill="var(--np-surface)"
+                  fill="var(--np-surface-bg)"
                   stroke="var(--np-border)"
                   strokeWidth="0.75"
                 />

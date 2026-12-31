@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::fmt;
+use zeroize::Zeroizing;
 
 // Tipos planos compatibles 1:1 con src/types/app.ts
 
@@ -379,7 +381,7 @@ impl Default for DeviceFilter {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct DeviceFormInput {
     pub name: String,
     pub host: String,
@@ -392,7 +394,7 @@ pub struct DeviceFormInput {
     pub credential_mode: CredentialMode,
     pub credential_profile_id: Option<String>,
     /// Solo memoria de sesión o guardado seguro opcional en Windows; nunca se serializa en JSON.
-    pub session_password: Option<String>,
+    pub session_password: Option<Zeroizing<String>>,
     pub save_in_windows: bool,
     pub ssh_legacy_algos: bool,
     pub internet_target: String,
@@ -403,6 +405,27 @@ pub struct DeviceFormInput {
     pub warn_internet_ms: f64,
     pub model: String,
     pub notes: String,
+}
+
+impl fmt::Debug for DeviceFormInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeviceFormInput")
+            .field("name", &self.name)
+            .field("host", &self.host)
+            .field("device_type", &self.device_type)
+            .field("group_id", &self.group_id)
+            .field("protocol", &self.protocol)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("credential_mode", &self.credential_mode)
+            .field(
+                "session_password",
+                &self.session_password.as_ref().map(|_| "<redacted>"),
+            )
+            .field("save_in_windows", &self.save_in_windows)
+            .field("ssh_legacy_algos", &self.ssh_legacy_algos)
+            .finish()
+    }
 }
 
 #[allow(dead_code)]
@@ -524,11 +547,21 @@ pub struct HostKeyMismatch {
     pub new_fingerprint: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SshCredentials {
     pub username: String,
-    pub password: String,
+    pub password: Zeroizing<String>,
     pub legacy_algos: bool,
+}
+
+impl fmt::Debug for SshCredentials {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SshCredentials")
+            .field("username", &self.username)
+            .field("password", &"<redacted>")
+            .field("legacy_algos", &self.legacy_algos)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -560,6 +593,7 @@ pub struct SshTestResult {
 
 #[derive(Debug, Clone)]
 pub struct SshInterfacesResult {
+    pub request_id: u64,
     pub device_id: String,
     pub interfaces: Vec<String>,
     pub error: Option<String>,
@@ -568,6 +602,7 @@ pub struct SshInterfacesResult {
 
 #[derive(Debug, Clone)]
 pub struct SshExecResult {
+    pub request_id: u64,
     pub device_id: String,
     pub command: String,
     pub ok: bool,
@@ -597,12 +632,14 @@ pub enum SshTask {
         creds: SshCredentials,
     },
     DetectInterfaces {
+        request_id: u64,
         device_id: String,
         host: String,
         port: u16,
         creds: SshCredentials,
     },
     ExecCommand {
+        request_id: u64,
         device_id: String,
         host: String,
         port: u16,

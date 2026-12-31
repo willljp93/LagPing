@@ -45,6 +45,7 @@ pub fn known_hosts_path() -> PathBuf {
 pub struct KnownHostsStore {
     entries: HashMap<String, KnownHostEntry>,
     path: Option<PathBuf>,
+    last_matched_save_ms: i64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -60,35 +61,57 @@ impl KnownHostsStore {
         Self {
             entries: HashMap::new(),
             path: None,
+            last_matched_save_ms: 0,
         }
     }
 
     pub fn load_default() -> Self {
         let path = known_hosts_path();
-        let entries = fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<HashMap<String, KnownHostEntry>>(&raw).ok())
-            .unwrap_or_default();
+        let entries = match fs::read_to_string(&path) {
+            Ok(raw) => match serde_json::from_str::<HashMap<String, KnownHostEntry>>(&raw) {
+                Ok(map) => map,
+                Err(_) => {
+                    let backup = path.with_file_name(format!(
+                        "{}.corrupt",
+                        path.file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("known_hosts.json")
+                    ));
+                    let _ = fs::copy(&path, &backup);
+                    HashMap::new()
+                }
+            },
+            Err(_) => HashMap::new(),
+        };
         Self {
             entries,
             path: Some(path),
+            last_matched_save_ms: 0,
         }
     }
 
     fn key_for(host: &str, port: u16) -> String {
-        format!("{}:{}", host.trim().to_ascii_lowercase(), port)
+        let clean = host.trim().to_ascii_lowercase();
+        if clean.contains(':') && !clean.starts_with('[') {
+            format!("[{}]:{}", clean, port)
+        } else {
+            format!("{}:{}", clean, port)
+        }
     }
 
     pub fn verify_or_pin(&mut self, host: &str, port: u16, algorithm: &str, fingerprint: &str) -> HostKeyCheck {
         let key = Self::key_for(host, port);
         let ts = now_ms();
         if let Some(existing) = self.entries.get_mut(&key) {
-            if existing.fingerprint == fingerprint {
+            if existing.fingerprint == fingerprint && existing.algorithm == algorithm {
                 existing.last_seen_ts = ts;
-                self.save_quiet();
+                if ts.saturating_sub(self.last_matched_save_ms) >= 60_000 {
+                    self.last_matched_save_ms = ts;
+                    self.save_quiet();
+                }
                 HostKeyCheck::Matched
             } else {
-                HostKeyCheck::Mismatch(existing.fingerprint.clone())
+                HostKeyCheck::Mismatch(format!("{} ({})", existing.fingerprint, existing.algorithm))
             }
         } else {
             self.entries.insert(
@@ -100,6 +123,7 @@ impl KnownHostsStore {
                     last_seen_ts: ts,
                 },
             );
+            self.last_matched_save_ms = ts;
             self.save_quiet();
             HostKeyCheck::TrustedNew
         }
@@ -117,6 +141,7 @@ impl KnownHostsStore {
                 last_seen_ts: ts,
             },
         );
+        self.last_matched_save_ms = ts;
         self.save_quiet();
     }
 
@@ -124,11 +149,8 @@ impl KnownHostsStore {
         let Some(ref path) = self.path else {
             return;
         };
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
         if let Ok(json) = serde_json::to_string_pretty(&self.entries) {
-            let _ = fs::write(path, json);
+            let _ = crate::backend::atomic_write_text(path, &json);
         }
     }
 }
@@ -270,8 +292,18 @@ pub fn parse_mikrotik_ping(output: &str) -> (Option<f64>, Option<f64>) {
     let mut received: Option<f64> = None;
     let mut samples: Vec<f64> = Vec::new();
 
+    let mut timeout_lines: usize = 0;
+
     for line in output.lines() {
         let lower = line.to_ascii_lowercase();
+        let trimmed = lower.trim();
+        if trimmed == "timeout"
+            || trimmed.ends_with(" timeout")
+            || trimmed.contains("status=timeout")
+            || trimmed.contains("request timed out")
+        {
+            timeout_lines += 1;
+        }
         if lower.contains("packet-loss=") || lower.contains("avg-rtt=") {
             for token in lower.split_whitespace() {
                 if let Some(v) = token.strip_prefix("packet-loss=") {
@@ -320,10 +352,11 @@ pub fn parse_mikrotik_ping(output: &str) -> (Option<f64>, Option<f64>) {
         let mean = samples.iter().sum::<f64>() / (samples.len() as f64);
         avg_ms = Some((mean * 10.0).round() / 10.0);
         if loss_pct.is_none() {
-            loss_pct = Some(0.0);
+            let total = samples.len() + timeout_lines;
+            loss_pct = Some(((timeout_lines as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0));
         }
     }
-    if avg_ms.is_none() && loss_pct.is_none() && output.to_ascii_lowercase().contains("timeout") {
+    if avg_ms.is_none() && loss_pct.is_none() && timeout_lines > 0 {
         loss_pct = Some(100.0);
     }
 
@@ -665,7 +698,10 @@ async fn connect_and_auth(
     }
 }
 
-async fn exec_remote(session: &client::Handle<TofuHandler>, command: &str) -> Result<String, String> {
+async fn exec_remote_detailed(
+    session: &client::Handle<TofuHandler>,
+    command: &str,
+) -> Result<(String, Option<u32>), String> {
     let run = async {
         let mut channel = session
             .channel_open_session()
@@ -676,28 +712,74 @@ async fn exec_remote(session: &client::Handle<TofuHandler>, command: &str) -> Re
             .await
             .map_err(|e| friendly_ssh_message(&e.to_string(), false))?;
 
-        let mut buf: Vec<u8> = Vec::new();
+        let mut stdout_buf: Vec<u8> = Vec::new();
+        let mut stderr_buf: Vec<u8> = Vec::new();
+        let mut exit_code: Option<u32> = None;
+        let mut truncated = false;
+
         while let Some(msg) = channel.wait().await {
             match msg {
                 ChannelMsg::Data { data } => {
-                    let take = (MAX_OUTPUT_BYTES.saturating_sub(buf.len())).min(data.len());
-                    buf.extend_from_slice(&data[..take]);
+                    let rem = MAX_OUTPUT_BYTES.saturating_sub(stdout_buf.len() + stderr_buf.len());
+                    if rem == 0 {
+                        truncated = true;
+                        let _ = channel.close().await;
+                        break;
+                    }
+                    let take = rem.min(data.len());
+                    stdout_buf.extend_from_slice(&data[..take]);
+                    if take < data.len() {
+                        truncated = true;
+                        let _ = channel.close().await;
+                        break;
+                    }
                 }
                 ChannelMsg::ExtendedData { data, ext: 1 } => {
-                    let take = (MAX_OUTPUT_BYTES.saturating_sub(buf.len())).min(data.len());
-                    buf.extend_from_slice(&data[..take]);
+                    let rem = MAX_OUTPUT_BYTES.saturating_sub(stdout_buf.len() + stderr_buf.len());
+                    if rem == 0 {
+                        truncated = true;
+                        let _ = channel.close().await;
+                        break;
+                    }
+                    let take = rem.min(data.len());
+                    stderr_buf.extend_from_slice(&data[..take]);
+                    if take < data.len() {
+                        truncated = true;
+                        let _ = channel.close().await;
+                        break;
+                    }
+                }
+                ChannelMsg::ExitStatus { exit_status } => {
+                    exit_code = Some(exit_status);
                 }
                 ChannelMsg::Eof | ChannelMsg::Close => break,
                 _ => {}
             }
         }
-        Ok::<String, String>(String::from_utf8_lossy(&buf).into_owned())
+        let mut combined = String::from_utf8_lossy(&stdout_buf).into_owned();
+        if !stderr_buf.is_empty() {
+            let err_txt = String::from_utf8_lossy(&stderr_buf);
+            if !err_txt.trim().is_empty() {
+                if !combined.is_empty() && !combined.ends_with('\n') {
+                    combined.push('\n');
+                }
+                combined.push_str(err_txt.trim_end());
+            }
+        }
+        if truncated {
+            combined.push_str("\n[Salida truncada al alcanzar 128 KB]");
+        }
+        Ok::<(String, Option<u32>), String>((combined, exit_code))
     };
 
     match timeout(SSH_CMD_TIMEOUT, run).await {
         Ok(r) => r,
         Err(_) => Err("Tiempo de espera agotado al ejecutar el comando.".to_string()),
     }
+}
+
+async fn exec_remote(session: &client::Handle<TofuHandler>, command: &str) -> Result<String, String> {
+    exec_remote_detailed(session, command).await.map(|(out, _)| out)
 }
 
 pub fn friendly_ssh_message(raw: &str, legacy_algos: bool) -> String {
@@ -1074,6 +1156,7 @@ async fn handle_test_connection(
 }
 
 async fn handle_detect_interfaces(
+    request_id: u64,
     device_id: String,
     host: String,
     port: u16,
@@ -1089,6 +1172,7 @@ async fn handle_detect_interfaces(
                 _ => None,
             };
             return SshInterfacesResult {
+                request_id,
                 device_id,
                 interfaces: Vec::new(),
                 error: Some(msg),
@@ -1109,6 +1193,7 @@ async fn handle_detect_interfaces(
                 None
             };
             SshInterfacesResult {
+                request_id,
                 device_id,
                 interfaces,
                 error,
@@ -1116,6 +1201,7 @@ async fn handle_detect_interfaces(
             }
         }
         Err(e) => SshInterfacesResult {
+            request_id,
             device_id,
             interfaces: Vec::new(),
             error: Some(e),
@@ -1125,6 +1211,7 @@ async fn handle_detect_interfaces(
 }
 
 async fn handle_exec_command(
+    request_id: u64,
     device_id: String,
     host: String,
     port: u16,
@@ -1141,6 +1228,7 @@ async fn handle_exec_command(
                 _ => None,
             };
             return SshExecResult {
+                request_id,
                 device_id,
                 command,
                 ok: false,
@@ -1149,19 +1237,21 @@ async fn handle_exec_command(
             };
         }
     };
-    let res = exec_remote(&session, &command).await;
+    let res = exec_remote_detailed(&session, &command).await;
     let _ = session
         .disconnect(Disconnect::ByApplication, "", "")
         .await;
     match res {
-        Ok(out) => SshExecResult {
+        Ok((out, exit_code)) => SshExecResult {
+            request_id,
             device_id,
             command,
-            ok: true,
+            ok: exit_code.map(|c| c == 0).unwrap_or(true),
             output: out.trim_end().to_string(),
             host_key_mismatch: None,
         },
         Err(err) => SshExecResult {
+            request_id,
             device_id,
             command,
             ok: false,
@@ -1181,7 +1271,12 @@ pub struct SshWorker {
 }
 
 impl SshWorker {
+    #[allow(dead_code)]
     pub fn spawn() -> Self {
+        Self::spawn_with_notify(None)
+    }
+
+    pub fn spawn_with_notify(notify: Option<Arc<dyn Fn() + Send + Sync>>) -> Self {
         let (task_tx, task_rx) = mpsc::channel::<SshTask>();
         let (reply_tx, reply_rx) = mpsc::channel::<SshReply>();
         let known_hosts = Arc::new(Mutex::new(KnownHostsStore::load_default()));
@@ -1196,12 +1291,14 @@ impl SshWorker {
                 else {
                     return;
                 };
-                let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_SSH));
+                // Semáforos separados para que el polling masivo no bloquee pruebas ni terminal
+                let bg_sem = Arc::new(Semaphore::new(MAX_CONCURRENT_SSH.max(2)));
+                let ui_sem = Arc::new(Semaphore::new(3));
 
                 while let Ok(task) = task_rx.recv() {
                     let kh = known_hosts.clone();
                     let rtx = reply_tx.clone();
-                    let sem_c = sem.clone();
+                    let notify_c = notify.clone();
 
                     match task {
                         SshTask::TrustHostKey {
@@ -1225,6 +1322,7 @@ impl SshWorker {
                             run_external_ping,
                             ts,
                         } => {
+                            let sem_c = bg_sem.clone();
                             rt.spawn(async move {
                                 let Ok(_permit) = sem_c.acquire().await else {
                                     return;
@@ -1243,6 +1341,9 @@ impl SshWorker {
                                 )
                                 .await;
                                 let _ = rtx.send(SshReply::Metrics(res));
+                                if let Some(n) = notify_c {
+                                    n();
+                                }
                             });
                         }
                         SshTask::TestConnection {
@@ -1253,6 +1354,7 @@ impl SshWorker {
                             port,
                             creds,
                         } => {
+                            let sem_c = ui_sem.clone();
                             rt.spawn(async move {
                                 let Ok(_permit) = sem_c.acquire().await else {
                                     return;
@@ -1268,40 +1370,54 @@ impl SshWorker {
                                 )
                                 .await;
                                 let _ = rtx.send(SshReply::Test(res));
+                                if let Some(n) = notify_c {
+                                    n();
+                                }
                             });
                         }
                         SshTask::DetectInterfaces {
+                            request_id,
                             device_id,
                             host,
                             port,
                             creds,
                         } => {
+                            let sem_c = ui_sem.clone();
                             rt.spawn(async move {
                                 let Ok(_permit) = sem_c.acquire().await else {
                                     return;
                                 };
-                                let res =
-                                    handle_detect_interfaces(device_id, host, port, creds, kh)
-                                        .await;
+                                let res = handle_detect_interfaces(
+                                    request_id, device_id, host, port, creds, kh,
+                                )
+                                .await;
                                 let _ = rtx.send(SshReply::Interfaces(res));
+                                if let Some(n) = notify_c {
+                                    n();
+                                }
                             });
                         }
                         SshTask::ExecCommand {
+                            request_id,
                             device_id,
                             host,
                             port,
                             creds,
                             command,
                         } => {
+                            let sem_c = ui_sem.clone();
                             rt.spawn(async move {
                                 let Ok(_permit) = sem_c.acquire().await else {
                                     return;
                                 };
                                 let res = handle_exec_command(
-                                    device_id, host, port, creds, command, kh,
+                                    request_id, device_id, host, port, creds, command, kh,
                                 )
                                 .await;
                                 let _ = rtx.send(SshReply::Exec(res));
+                                if let Some(n) = notify_c {
+                                    n();
+                                }
                             });
                         }
                     }
@@ -1364,8 +1480,15 @@ mod tests {
         );
         assert_eq!(
             store.verify_or_pin("10.30.1.1", 22, "ssh-ed25519", "SHA256:bbb"),
-            HostKeyCheck::Mismatch("SHA256:aaa".to_string())
+            HostKeyCheck::Mismatch("SHA256:aaa (ssh-ed25519)".to_string())
         );
+        // Cambio de algoritmo con la misma huella también debe detectarse
+        assert_eq!(
+            store.verify_or_pin("10.30.1.1", 22, "ssh-rsa", "SHA256:aaa"),
+            HostKeyCheck::Mismatch("SHA256:aaa (ssh-ed25519)".to_string())
+        );
+        // Clave IPv6 entre corchetes
+        assert_eq!(KnownHostsStore::key_for("::1", 22), "[::1]:22");
         store.trust_new("10.30.1.1", 22, "ssh-ed25519", "SHA256:bbb");
         assert_eq!(
             store.verify_or_pin("10.30.1.1", 22, "ssh-ed25519", "SHA256:bbb"),
@@ -1389,6 +1512,9 @@ mod tests {
 
         let v7 = "sent=3 received=2 packet-loss=33% min-rtt=28ms100us avg-rtt=29ms500us max-rtt=31ms";
         assert_eq!(parse_mikrotik_ping(v7), (Some(29.5), Some(33.0)));
+
+        let partial = "0 1.1.1.1 56 57 20ms\n1 1.1.1.1 timeout";
+        assert_eq!(parse_mikrotik_ping(partial), (Some(20.0), Some(50.0)));
     }
 
     #[test]

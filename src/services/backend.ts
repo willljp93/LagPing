@@ -35,7 +35,7 @@ import {
   WindowMaterial,
 } from '../types/app';
 
-const STORAGE_KEY = 'netpulse_state_v1';
+const STORAGE_KEY = 'lagping_state_v1';
 const SCHEMA_VERSION = 2;
 const MAX_HISTORY_SAMPLES = 36;
 const MAX_EVENTS = 160;
@@ -831,7 +831,7 @@ export function createInitialState(): AppState {
     {
       id: 'cred-mikrotik',
       name: 'RouterOS Monitoreo',
-      username: 'netpulse_ro',
+      username: 'lagping_ro',
       notes: 'Perfil de solo lectura compartido para routers y switches MikroTik.',
     },
     {
@@ -880,7 +880,7 @@ export function createInitialState(): AppState {
         parentId: 'dev-wan-1',
         protocol: 'ssh',
         port: 22,
-        username: 'netpulse_ro',
+        username: 'lagping_ro',
         credentialMode: 'shared',
         credentialProfileId: 'cred-mikrotik',
         internetTarget: '1.1.1.1',
@@ -907,7 +907,7 @@ export function createInitialState(): AppState {
         parentId: 'dev-mk-core',
         protocol: 'api_mikrotik',
         port: 8728,
-        username: 'netpulse_ro',
+        username: 'lagping_ro',
         credentialMode: 'shared',
         credentialProfileId: 'cred-mikrotik',
         internetTarget: '8.8.8.8',
@@ -1015,7 +1015,7 @@ export function createInitialState(): AppState {
         parentId: 'dev-sw-main',
         protocol: 'ssh',
         port: 22,
-        username: 'netpulse_ro',
+        username: 'lagping_ro',
         credentialMode: 'shared',
         credentialProfileId: 'cred-mikrotik',
         internetTarget: '1.1.1.1',
@@ -2396,7 +2396,7 @@ export function executeTerminalCommand(
 
 /*
  * =============================================================================
- * CONTRATO DE ACCIONES — Capa de servicio (port 1:1 a Rust + Tauri v2 / Slint)
+ * CONTRATO DE ACCIONES — Capa de servicio (port 1:1 a Rust + Slint)
  * =============================================================================
  * resolveAccentColors(presetId, theme) -> { hex, soft, contrast, sourceLabel }
  *   Resuelve color de acento automático de Windows (AccentColor) o preset Fluent.

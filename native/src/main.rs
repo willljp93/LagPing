@@ -13,9 +13,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use slint::{CloseRequestResponse, Color, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use zeroize::Zeroizing;
 
 use models::{
     AccentPresetId, AppState, CardColumnsOption, CardSizeOption, CredentialMode,
@@ -32,7 +34,6 @@ const TOAST_TTL_MS: i64 = 4200;
 pub struct AppRuntime {
     pub state: AppState,
     pub secrets: backend::SessionSecrets,
-    pub rng: backend::Rng,
     pub active_nav: NavSection,
     pub filter: DeviceFilter,
     pub event_severity_filter: String,
@@ -51,7 +52,13 @@ pub struct AppRuntime {
     pub host_key_mismatches: HashMap<String, HostKeyMismatch>,
     pub ssh_test_seq: u64,
     pub active_ssh_test_id: Option<u64>,
+    pub active_ssh_ifaces_id: Option<u64>,
+    pub active_ssh_exec_id: Option<u64>,
+    pub ssh_in_flight: HashSet<String>,
     pub saved_win_profiles: HashSet<String>,
+    pub saved_win_devices: HashSet<String>,
+    pub settings_save_due_ms: Option<i64>,
+    pub bg_notify: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl AppRuntime {
@@ -66,15 +73,13 @@ impl AppRuntime {
         let init_lines = vec![TerminalLine {
             id: "term-init".to_string(),
             kind: TerminalLineKind::Info,
-            text: "Consola de prueba lista · Escribe \"help\" o elige un comando rápido."
-                .to_string(),
+            text: "Consola lista · Escribe \"help\" o elige un comando rápido.".to_string(),
             ts: backend::now_ms(),
         }];
 
         let mut rt = Self {
             state,
             secrets: backend::SessionSecrets::default(),
-            rng: backend::Rng::new(backend::now_ms() as u64 ^ 0xA5A5_5A5A),
             active_nav: NavSection::Dashboard,
             filter: DeviceFilter::default(),
             event_severity_filter: "all".to_string(),
@@ -93,9 +98,16 @@ impl AppRuntime {
             host_key_mismatches: HashMap::new(),
             ssh_test_seq: 0,
             active_ssh_test_id: None,
+            active_ssh_ifaces_id: None,
+            active_ssh_exec_id: None,
+            ssh_in_flight: HashSet::new(),
             saved_win_profiles: HashSet::new(),
+            saved_win_devices: HashSet::new(),
+            settings_save_due_ms: None,
+            bg_notify: None,
         };
         rt.refresh_saved_win_profiles();
+        rt.refresh_saved_win_devices();
         rt
     }
 
@@ -108,10 +120,19 @@ impl AppRuntime {
         }
     }
 
+    pub fn refresh_saved_win_devices(&mut self) {
+        self.saved_win_devices.clear();
+        for d in &self.state.devices {
+            if backend::has_device_saved_in_windows(d) {
+                self.saved_win_devices.insert(d.id.clone());
+            }
+        }
+    }
+
     pub fn push_toast(&mut self, severity: EventSeverity, title: String, detail: String) {
         let now = backend::now_ms();
         self.toasts.push(ToastMessage {
-            id: format!("t-{}-{}", now, self.toasts.len()),
+            id: backend::next_id("t"),
             severity,
             title,
             detail,
@@ -1242,15 +1263,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     win_platform::init_transparent_backend();
 
     let ui = AppWindow::new()?;
-    let mut initial_rt = AppRuntime::new(backend::load_state());
+    let weak_ui = ui.as_weak();
+    let wake_weak = weak_ui.clone();
+    let bg_notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        let w = wake_weak.clone();
+        let _ = w.upgrade_in_event_loop(|u| {
+            u.invoke_bg_wake();
+        });
+    });
+
+    let (loaded_state, load_warning) = backend::load_state_with_warning();
+    let mut initial_rt = AppRuntime::new(loaded_state);
+    if let Some(warn_msg) = load_warning {
+        initial_rt.push_toast(
+            EventSeverity::Warning,
+            "Estado restaurado con respaldo".to_string(),
+            warn_msg,
+        );
+    }
     initial_rt.system_accent_rgb = win_platform::read_windows_accent_rgb();
     initial_rt.native_backdrop_active = false;
-    initial_rt.ssh_worker = Some(ssh_client::SshWorker::spawn());
+    initial_rt.bg_notify = Some(bg_notify.clone());
+    initial_rt.ssh_worker = Some(ssh_client::SshWorker::spawn_with_notify(Some(bg_notify)));
 
     let rt = Rc::new(RefCell::new(initial_rt));
     sync_ui_from_state(&ui, &rt.borrow());
-
-    let weak_ui = ui.as_weak();
 
     // Icono real en la zona de notificaciones de Windows
     let tray = Rc::new(win_platform::SystemTrayController::new(
@@ -1562,7 +1599,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_set_surface_tint(move |v| {
             let mut r = rt.borrow_mut();
             r.state.settings.surface_tint_pct = v.clamp(10, 90);
-            backend::save_state(&r.state);
+            r.settings_save_due_ms = Some(backend::now_ms() + 400);
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
@@ -1574,7 +1611,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_set_overlay_opacity(move |v| {
             let mut r = rt.borrow_mut();
             r.state.settings.overlay_opacity_pct = v.clamp(40, 100);
-            backend::save_state(&r.state);
+            r.settings_save_due_ms = Some(backend::now_ms() + 400);
             if let Some(u) = w.upgrade() {
                 sync_ui_from_state(&u, &r);
             }
@@ -1709,11 +1746,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|d| d.id.clone())
                     .collect();
                 let dispatched = start_real_poll_wave(&mut r, Some(&ids), true);
-                if dispatched > 0 {
+                let mut ssh_dispatched = 0usize;
+                for id in &ids {
+                    ssh_dispatched += start_real_ssh_poll_wave(&mut r, Some(id));
+                }
+                if dispatched > 0 || ssh_dispatched > 0 {
                     r.push_toast(
                         EventSeverity::Info,
                         "Comprobando grupo".into(),
-                        format!("Probando {} equipos…", dispatched),
+                        format!("Probando {} equipos…", dispatched.max(ssh_dispatched)),
                     );
                 } else if r.poll_rx.is_some() {
                     r.push_toast(
@@ -1802,11 +1843,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Some(vec![target.to_string()])
                 };
                 let dispatched = start_real_poll_wave(&mut r, filter_ids.as_deref(), true);
-                if dispatched > 0 {
+                let ssh_target = if target.is_empty() {
+                    None
+                } else {
+                    Some(target.as_str())
+                };
+                let ssh_dispatched = start_real_ssh_poll_wave(&mut r, ssh_target);
+                if dispatched > 0 || ssh_dispatched > 0 {
                     r.push_toast(
                         EventSeverity::Info,
                         "Comprobando equipos".to_string(),
-                        format!("Probando {} equipo(s)…", dispatched),
+                        format!("Probando {} equipo(s)…", dispatched.max(ssh_dispatched)),
                     );
                 } else if r.poll_rx.is_some() {
                     r.push_toast(
@@ -2101,7 +2148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 if let Some(u) = w.upgrade() {
                     let has_dev_sec = r.secrets.has_device_secret(&d.id)
-                        || backend::has_device_saved_in_windows(&d);
+                        || r.saved_win_devices.contains(&d.id);
                     u.set_device_modal_edit(true);
                     u.set_form_name(d.name.into());
                     u.set_form_host(d.host.into());
@@ -2158,10 +2205,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_close_device_modal(move || {
             if let Some(u) = w.upgrade() {
                 u.set_device_modal_open(false);
+                u.set_form_password("".into());
+                u.set_form_ssh_testing(false);
+                u.set_form_detecting_ifaces(false);
             }
             let mut r = rt.borrow_mut();
             r.editing_device_id = None;
             r.active_ssh_test_id = None;
+            r.active_ssh_ifaces_id = None;
         });
     }
     {
@@ -2223,7 +2274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 session_password: if pwd_raw.is_empty() {
                     None
                 } else {
-                    Some(pwd_raw)
+                    Some(Zeroizing::new(pwd_raw))
                 },
                 save_in_windows: u.get_form_save_in_windows(),
                 ssh_legacy_algos: u.get_form_ssh_legacy_algos(),
@@ -2261,8 +2312,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.secrets = secrets;
             match res {
                 Ok(dev_id) => {
+                    r.refresh_saved_win_devices();
                     r.selected_device_id = Some(dev_id.clone());
                     r.editing_device_id = None;
+                    r.active_ssh_test_id = None;
+                    r.active_ssh_ifaces_id = None;
                     u.set_device_modal_open(false);
                     u.set_form_password("".into());
                     r.push_toast(
@@ -2405,7 +2459,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     pwd_opt,
                     save_win,
                 )
-                .map(|_| ())
             } else {
                 backend::update_credential_profile(
                     &mut r.state,
@@ -2417,11 +2470,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     pwd_opt,
                     save_win,
                 )
+                .map(|_| edit_id.clone())
             };
             r.secrets = secrets;
             match res {
-                Ok(()) => {
+                Ok(saved_pid) => {
                     r.refresh_saved_win_profiles();
+                    let stored_in_win = r.saved_win_profiles.contains(&saved_pid);
                     u.set_prof_edit_id("".into());
                     u.set_prof_name("".into());
                     u.set_prof_username("".into());
@@ -2429,18 +2484,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     u.set_prof_save_in_windows(false);
                     u.set_prof_notes("".into());
                     u.set_prof_error("".into());
+                    let detail = if save_win && stored_in_win {
+                        "Contraseña guardada en Windows.".into()
+                    } else if save_win && !stored_in_win {
+                        "Perfil guardado (no se pudo persistir la contraseña en Windows).".into()
+                    } else {
+                        "Contraseña solo en esta sesión.".into()
+                    };
                     r.push_toast(
-                        EventSeverity::Info,
+                        if save_win && !stored_in_win {
+                            EventSeverity::Warning
+                        } else {
+                            EventSeverity::Info
+                        },
                         if edit_id.is_empty() {
                             "Perfil creado".into()
                         } else {
                             "Perfil actualizado".into()
                         },
-                        if save_win {
-                            "Contraseña guardada en Windows.".into()
-                        } else {
-                            "Contraseña solo en esta sesión.".into()
-                        },
+                        detail,
                     );
                     backend::save_state(&r.state);
                     sync_ui_from_state(&u, &r);
@@ -2469,6 +2531,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(u) = w.upgrade() {
                 if u.get_prof_edit_id().as_str() == pid.as_str() {
                     u.set_prof_edit_id("".into());
+                    u.set_prof_name("".into());
+                    u.set_prof_username("".into());
+                    u.set_prof_password("".into());
+                    u.set_prof_save_in_windows(false);
+                    u.set_prof_notes("".into());
+                    u.set_prof_error("".into());
                 }
                 sync_ui_from_state(&u, &r);
             }
@@ -2503,6 +2571,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut secrets = std::mem::take(&mut r.secrets);
                 backend::forget_device_secret(&mut r.state, &mut secrets, &edit_id);
                 r.secrets = secrets;
+                r.refresh_saved_win_devices();
                 backend::save_state(&r.state);
                 if let Some(u) = w.upgrade() {
                     u.set_form_password("".into());
@@ -2558,7 +2627,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let w = weak_ui.clone();
         ui.on_detect_interfaces(move || {
             let Some(u) = w.upgrade() else { return };
-            let r = rt.borrow();
+            let mut r = rt.borrow_mut();
             let Some(edit_id) = r.editing_device_id.clone() else {
                 u.set_form_ssh_test_ok(false);
                 u.set_form_ssh_test_msg("Guarda el equipo antes de detectar interfaces.".into());
@@ -2566,16 +2635,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             match resolve_form_ssh_target(&u, &r) {
                 Ok((_dt, host, port, creds)) => {
-                    if let Some(worker) = r.ssh_worker.as_ref() {
+                    if r.ssh_worker.is_some() {
+                        r.ssh_test_seq += 1;
+                        let req_id = r.ssh_test_seq;
+                        r.active_ssh_ifaces_id = Some(req_id);
                         u.set_form_detecting_ifaces(true);
                         u.set_form_ssh_test_ok(false);
                         u.set_form_ssh_test_msg("Leyendo interfaces…".into());
-                        worker.submit(SshTask::DetectInterfaces {
-                            device_id: edit_id,
-                            host,
-                            port,
-                            creds,
-                        });
+                        if let Some(worker) = r.ssh_worker.as_ref() {
+                            worker.submit(SshTask::DetectInterfaces {
+                                request_id: req_id,
+                                device_id: edit_id,
+                                host,
+                                port,
+                                creds,
+                            });
+                        }
                     }
                 }
                 Err(msg) => {
@@ -2694,7 +2769,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                     let prompt = backend::get_terminal_prompt(&dev, &cred);
                     r.terminal_lines.push(TerminalLine {
-                        id: format!("cmd-{}", backend::now_ms()),
+                        id: backend::next_id("cmd"),
                         kind: TerminalLineKind::Command,
                         text: format!("{} {}", prompt, trimmed),
                         ts: backend::now_ms(),
@@ -2704,14 +2779,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         r.terminal_lines.append(&mut out);
                     } else if !backend::element_capabilities(dev.device_type).supports_ssh_terminal {
                         r.terminal_lines.push(TerminalLine {
-                            id: format!("err-{}", backend::now_ms()),
+                            id: backend::next_id("err"),
                             kind: TerminalLineKind::Error,
                             text: "Este tipo de equipo no admite consola SSH.".to_string(),
                             ts: backend::now_ms(),
                         });
                     } else if r.host_key_mismatches.contains_key(&dev.id) {
                         r.terminal_lines.push(TerminalLine {
-                            id: format!("err-{}", backend::now_ms()),
+                            id: backend::next_id("err"),
                             kind: TerminalLineKind::Error,
                             text: "Conexión bloqueada: la huella SSH del equipo cambió.".to_string(),
                             ts: backend::now_ms(),
@@ -2723,18 +2798,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &r.secrets,
                         ) {
                             Ok(creds) => {
-                                if let Some(worker) = r.ssh_worker.as_ref() {
+                                if r.ssh_worker.is_some() {
+                                    r.ssh_test_seq += 1;
+                                    let req_id = r.ssh_test_seq;
+                                    r.active_ssh_exec_id = Some(req_id);
                                     let port = ssh_port_for(dev.protocol, dev.port);
-                                    worker.submit(SshTask::ExecCommand {
-                                        device_id: dev.id.clone(),
-                                        host: dev.host.clone(),
-                                        port,
-                                        creds,
-                                        command: trimmed,
-                                    });
+                                    if let Some(worker) = r.ssh_worker.as_ref() {
+                                        worker.submit(SshTask::ExecCommand {
+                                            request_id: req_id,
+                                            device_id: dev.id.clone(),
+                                            host: dev.host.clone(),
+                                            port,
+                                            creds,
+                                            command: trimmed,
+                                        });
+                                    }
                                 } else {
                                     r.terminal_lines.push(TerminalLine {
-                                        id: format!("err-{}", backend::now_ms()),
+                                        id: backend::next_id("err"),
                                         kind: TerminalLineKind::Error,
                                         text: "Motor SSH no disponible.".to_string(),
                                         ts: backend::now_ms(),
@@ -2863,36 +2944,66 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let w = weak_ui.clone();
         let refresh_tray = refresh_tray.clone();
         ui.on_import_json(move || {
+            let Some(path) = win_platform::pick_open_json_path() else {
+                return;
+            };
+            let read_res = fs::metadata(&path)
+                .map_err(|e| format!("No se pudo inspeccionar el archivo: {}", e))
+                .and_then(|meta| {
+                    if meta.len() > 10 * 1024 * 1024 {
+                        Err("El archivo excede el límite máximo permitido (10 MB).".to_string())
+                    } else {
+                        fs::read_to_string(&path)
+                            .map_err(|e| format!("No se pudo leer el archivo: {}", e))
+                    }
+                })
+                .and_then(|raw| backend::parse_import_json(&raw));
+
             let mut r = rt.borrow_mut();
-            if let Some(path) = win_platform::pick_open_json_path() {
-                match fs::read_to_string(&path)
-                    .map_err(|e| format!("No se pudo leer el archivo: {}", e))
-                    .and_then(|raw| backend::parse_import_json(&raw))
-                {
-                    Ok(imported) => {
-                        r.state = imported;
-                        r.selected_device_id = None;
-                        r.secrets = backend::SessionSecrets::default();
-                        r.host_key_mismatches.clear();
-                        r.active_ssh_test_id = None;
-                        r.refresh_saved_win_profiles();
-                        let dev_count = r.state.devices.len();
-                        r.push_toast(
-                            EventSeverity::Recovery,
-                            "Copia importada".into(),
-                            format!("{} equipos cargados (reingresa contraseñas si aplica).", dev_count),
-                        );
-                        backend::save_state(&r.state);
-                    }
-                    Err(err) => {
-                        r.push_toast(EventSeverity::Critical, "Error al importar".into(), err);
-                    }
+            match read_res {
+                Ok(imported) => {
+                    r.poll_rx = None;
+                    r.poll_manual_pending = false;
+                    r.ssh_in_flight.clear();
+                    r.editing_device_id = None;
+                    r.active_ssh_test_id = None;
+                    r.active_ssh_ifaces_id = None;
+                    r.active_ssh_exec_id = None;
+                    r.state = imported;
+                    r.selected_device_id = None;
+                    r.filter = DeviceFilter::default();
+                    r.terminal_device_id = r
+                        .state
+                        .devices
+                        .iter()
+                        .find(|d| backend::element_capabilities(d.device_type).supports_ssh_terminal)
+                        .or_else(|| r.state.devices.first())
+                        .map(|d| d.id.clone());
+                    r.secrets = backend::SessionSecrets::default();
+                    r.host_key_mismatches.clear();
+                    r.refresh_saved_win_profiles();
+                    r.refresh_saved_win_devices();
+                    let dev_count = r.state.devices.len();
+                    r.push_toast(
+                        EventSeverity::Recovery,
+                        "Copia importada".into(),
+                        format!(
+                            "{} equipos cargados (reingresa contraseñas si aplica).",
+                            dev_count
+                        ),
+                    );
+                    backend::save_state(&r.state);
                 }
-                if let Some(u) = w.upgrade() {
-                    sync_ui_from_state(&u, &r);
+                Err(err) => {
+                    r.push_toast(EventSeverity::Critical, "Error al importar".into(), err);
                 }
-                refresh_tray(&r);
             }
+            if let Some(u) = w.upgrade() {
+                u.set_search_query("".into());
+                u.set_device_modal_open(false);
+                sync_ui_from_state(&u, &r);
+            }
+            refresh_tray(&r);
         });
     }
     {
@@ -2904,6 +3015,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.state.settings.simulation_mode = sim;
             r.poll_rx = None;
             r.poll_manual_pending = false;
+            r.ssh_in_flight.clear();
+            r.active_ssh_test_id = None;
+            r.active_ssh_ifaces_id = None;
+            r.active_ssh_exec_id = None;
+            r.terminal_lines = vec![TerminalLine {
+                id: backend::next_id("term"),
+                kind: TerminalLineKind::Info,
+                text: if sim {
+                    "Modo de prueba activo · Escribe \"help\" o elige un comando rápido.".into()
+                } else {
+                    "Modo en vivo activo · Escribe un comando SSH o elige uno rápido.".into()
+                },
+                ts: backend::now_ms(),
+            }];
             if sim {
                 let mut rng = backend::Rng::new(backend::now_ms() as u64 ^ 0x51A0);
                 let _ = backend::run_poll_cycle(&mut r.state, None, &mut rng);
@@ -2913,6 +3038,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "Mostrando datos de ejemplo.".into(),
                 );
             } else {
+                r.state.events.clear();
                 backend::clear_metrics_for_real_mode(&mut r.state);
                 let dispatched = start_real_poll_wave(&mut r, None, false);
                 let ssh_dispatched = start_real_ssh_poll_wave(&mut r, None);
@@ -2945,14 +3071,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut r = rt.borrow_mut();
             r.poll_rx = None;
             r.poll_manual_pending = false;
+            r.ssh_in_flight.clear();
+            r.editing_device_id = None;
+            r.active_ssh_test_id = None;
+            r.active_ssh_ifaces_id = None;
+            r.active_ssh_exec_id = None;
             r.state = backend::create_initial_state();
             r.state.settings.simulation_mode = true;
             r.selected_device_id = None;
+            r.terminal_device_id = r
+                .state
+                .devices
+                .iter()
+                .find(|d| d.id == "dev-mk-core")
+                .or_else(|| r.state.devices.first())
+                .map(|d| d.id.clone());
+            r.terminal_lines = vec![TerminalLine {
+                id: backend::next_id("term"),
+                kind: TerminalLineKind::Info,
+                text: "Consola de prueba lista · Escribe \"help\" o elige un comando rápido.".into(),
+                ts: backend::now_ms(),
+            }];
             r.secrets = backend::SessionSecrets::default();
             r.host_key_mismatches.clear();
             r.last_ssh_poll_ms = 0;
-            r.active_ssh_test_id = None;
             r.refresh_saved_win_profiles();
+            r.refresh_saved_win_devices();
             r.filter = DeviceFilter::default();
             r.push_toast(
                 EventSeverity::Info,
@@ -2962,6 +3106,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             backend::save_state(&r.state);
             if let Some(u) = w.upgrade() {
                 u.set_search_query("".into());
+                u.set_device_modal_open(false);
                 sync_ui_from_state(&u, &r);
             }
             refresh_tray(&r);
@@ -3011,16 +3156,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Temporizador 2: cierre automático de toasts (~4.2 s) y drenaje de resultados reales en segundo plano
-    let toast_timer = Timer::default();
-    {
+    // Drenaje instantáneo push (invoke_from_event_loop) + respaldo por temporizador
+    let drain_bg_and_maintenance = {
         let rt = rt.clone();
         let w = weak_ui.clone();
         let refresh_tray = refresh_tray.clone();
-        toast_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
-            let mut r = rt.borrow_mut();
-            let mut dirty = backend::prune_expired_toasts(&mut r.toasts, backend::now_ms());
+        move || {
+            let Ok(mut r) = rt.try_borrow_mut() else {
+                return;
+            };
+            let now = backend::now_ms();
+            let mut dirty = backend::prune_expired_toasts(&mut r.toasts, now);
             let mut refresh_needed = false;
+
+            if let Some(due) = r.settings_save_due_ms {
+                if now >= due {
+                    r.settings_save_due_ms = None;
+                    backend::save_state(&r.state);
+                }
+            }
 
             let recv_outcome = r.poll_rx.as_ref().map(|rx| rx.try_recv());
             if let Some(outcome) = recv_outcome {
@@ -3057,7 +3211,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            // Drenar respuestas del hilo SSH en segundo plano
             let ssh_replies: Vec<SshReply> = r
                 .ssh_worker
                 .as_ref()
@@ -3066,6 +3219,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for rep in ssh_replies {
                 match rep {
                     SshReply::Metrics(res) => {
+                        r.ssh_in_flight.remove(&res.device_id);
                         if let Some(mm) = res.host_key_mismatch.clone() {
                             r.host_key_mismatches.insert(res.device_id.clone(), mm);
                         } else if matches!(
@@ -3126,46 +3280,57 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     SshReply::Interfaces(res) => {
-                        if let Some(u) = w.upgrade() {
-                            u.set_form_detecting_ifaces(false);
-                            if let Some(err) = res.error {
-                                u.set_form_ssh_test_ok(false);
-                                u.set_form_ssh_test_msg(SharedString::from(err));
-                            } else {
-                                let count = res.interfaces.len();
-                                backend::apply_ssh_interfaces(&mut r.state, &res.device_id, &res.interfaces);
-                                backend::save_state(&r.state);
-                                u.set_form_ssh_test_ok(true);
-                                u.set_form_ssh_test_msg(SharedString::from(format!(
-                                    "Se detectaron {} interfaces.",
-                                    count
-                                )));
-                            }
-                        }
+                        let is_active = r.active_ssh_ifaces_id == Some(res.request_id);
                         if let Some(mm) = res.host_key_mismatch {
-                            r.host_key_mismatches.insert(res.device_id, mm);
+                            r.host_key_mismatches.insert(res.device_id.clone(), mm);
+                        } else if res.error.is_none() {
+                            backend::apply_ssh_interfaces(&mut r.state, &res.device_id, &res.interfaces);
+                            backend::save_state(&r.state);
                         }
-                        dirty = true;
+                        if is_active {
+                            r.active_ssh_ifaces_id = None;
+                            if let Some(u) = w.upgrade() {
+                                u.set_form_detecting_ifaces(false);
+                                if let Some(err) = res.error {
+                                    u.set_form_ssh_test_ok(false);
+                                    u.set_form_ssh_test_msg(SharedString::from(err));
+                                } else {
+                                    u.set_form_ssh_test_ok(true);
+                                    u.set_form_ssh_test_msg(SharedString::from(format!(
+                                        "Se detectaron {} interfaces.",
+                                        res.interfaces.len()
+                                    )));
+                                }
+                            }
+                            dirty = true;
+                        }
                     }
                     SshReply::Exec(res) => {
                         if let Some(mm) = res.host_key_mismatch {
-                            r.host_key_mismatches.insert(res.device_id, mm);
+                            r.host_key_mismatches.insert(res.device_id.clone(), mm);
                         }
-                        r.terminal_lines.push(TerminalLine {
-                            id: format!("ssh-out-{}", backend::now_ms()),
-                            kind: if res.ok {
-                                TerminalLineKind::Output
-                            } else {
-                                TerminalLineKind::Error
-                            },
-                            text: res.output,
-                            ts: backend::now_ms(),
-                        });
-                        if r.terminal_lines.len() > 220 {
-                            let overflow = r.terminal_lines.len() - 220;
-                            r.terminal_lines.drain(0..overflow);
+                        let same_dev = r.terminal_device_id.as_deref() == Some(res.device_id.as_str());
+                        let is_active = r.active_ssh_exec_id == Some(res.request_id);
+                        if is_active {
+                            r.active_ssh_exec_id = None;
                         }
-                        dirty = true;
+                        if same_dev {
+                            r.terminal_lines.push(TerminalLine {
+                                id: backend::next_id("ssh-out"),
+                                kind: if res.ok {
+                                    TerminalLineKind::Output
+                                } else {
+                                    TerminalLineKind::Error
+                                },
+                                text: res.output,
+                                ts: backend::now_ms(),
+                            });
+                            if r.terminal_lines.len() > 220 {
+                                let overflow = r.terminal_lines.len() - 220;
+                                r.terminal_lines.drain(0..overflow);
+                            }
+                            dirty = true;
+                        }
                     }
                 }
             }
@@ -3178,7 +3343,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if refresh_needed {
                 refresh_tray(&r);
             }
-        });
+        }
+    };
+
+    {
+        let f = drain_bg_and_maintenance.clone();
+        ui.on_bg_wake(move || f());
+    }
+
+    // Temporizador 2: caducidad de toasts, flush de guardado diferido y respaldo de drenaje
+    let toast_timer = Timer::default();
+    {
+        let f = drain_bg_and_maintenance;
+        toast_timer.start(TimerMode::Repeated, Duration::from_millis(450), move || f());
     }
 
     // Temporizador 3: cola de eventos del icono nativo en la zona de notificaciones de Windows
@@ -3224,6 +3401,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         } else {
                             let _ = start_real_poll_wave(&mut r, None, true);
+                            let _ = start_real_ssh_poll_wave(&mut r, None);
                         }
                         if let Some(u) = w.upgrade() {
                             sync_ui_from_state(&u, &r);
@@ -3399,7 +3577,7 @@ fn resolve_form_ssh_target(
             }
             let typed = u.get_form_password().to_string();
             let pwd = if !typed.is_empty() {
-                typed
+                Zeroizing::new(typed)
             } else if let Some(edit_id) = r.editing_device_id.as_deref() {
                 let save_win = r
                     .state
@@ -3465,6 +3643,10 @@ fn start_real_ssh_poll_wave(rt: &mut AppRuntime, only_device_id: Option<&str>) -
         if rt.host_key_mismatches.contains_key(&d.id) {
             continue;
         }
+        // Deduplicación: no encolar un nuevo sondeo SSH si el equipo ya tiene uno en vuelo
+        if rt.ssh_in_flight.contains(&d.id) {
+            continue;
+        }
         let remote_on = backend::effective_remote_ping_enabled(d);
         match backend::resolve_ssh_credentials(d, &rt.state.credential_profiles, &rt.secrets) {
             Ok(creds) => {
@@ -3494,8 +3676,14 @@ fn start_real_ssh_poll_wave(rt: &mut AppRuntime, only_device_id: Option<&str>) -
         }
     }
     for t in tasks {
-        worker.submit(t);
-        dispatched += 1;
+        if let SshTask::PollDevice { ref device_id, .. } = t {
+            rt.ssh_in_flight.insert(device_id.clone());
+        }
+        if let Some(worker) = rt.ssh_worker.as_ref() {
+            if worker.submit(t) {
+                dispatched += 1;
+            }
+        }
     }
     dispatched
 }
@@ -3531,6 +3719,9 @@ fn start_real_poll_wave(
     }
     rt.last_poll_ms = backend::now_ms();
     rt.poll_manual_pending = manual;
-    rt.poll_rx = Some(net_probe::spawn_probe_batch(targets));
+    rt.poll_rx = Some(net_probe::spawn_probe_batch_with_notify(
+        targets,
+        rt.bg_notify.clone(),
+    ));
     count
 }

@@ -74,6 +74,13 @@ mod imp {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    fn try_wide_null(s: &str) -> Result<Vec<u16>, String> {
+        if s.contains('\0') {
+            return Err("El identificador de credencial contiene caracteres nulos no permitidos.".to_string());
+        }
+        Ok(wide_null(s))
+    }
+
     fn read_dwm_dword(value_name: &str) -> Option<u32> {
         let subkey = wide_null(r"Software\Microsoft\Windows\DWM");
         let name = wide_null(value_name);
@@ -343,8 +350,9 @@ mod imp {
         use windows_sys::Win32::Security::Credentials::{
             CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
         };
-        let mut target_w = wide_null(target);
-        let mut user_w = wide_null(username);
+        use zeroize::Zeroize;
+        let mut target_w = try_wide_null(target)?;
+        let mut user_w = try_wide_null(username)?;
         let mut blob = secret.as_bytes().to_vec();
         let cred = CREDENTIALW {
             Flags: 0,
@@ -361,9 +369,8 @@ mod imp {
             UserName: user_w.as_mut_ptr(),
         };
         let ok = unsafe { CredWriteW(&cred, 0) };
-        for b in &mut blob {
-            *b = 0;
-        }
+        blob.zeroize();
+        user_w.zeroize();
         if ok != 0 {
             Ok(())
         } else {
@@ -371,11 +378,12 @@ mod imp {
         }
     }
 
-    pub fn load_credential_windows(target: &str) -> Option<String> {
+    pub fn load_credential_windows(target: &str) -> Option<zeroize::Zeroizing<String>> {
         use windows_sys::Win32::Security::Credentials::{
             CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC,
         };
-        let target_w = wide_null(target);
+        use zeroize::Zeroizing;
+        let target_w = try_wide_null(target).ok()?;
         let mut cred_ptr: *mut CREDENTIALW = std::ptr::null_mut();
         let ok = unsafe { CredReadW(target_w.as_ptr(), CRED_TYPE_GENERIC, 0, &mut cred_ptr) };
         if ok == 0 || cred_ptr.is_null() {
@@ -390,7 +398,13 @@ mod imp {
                     cred.CredentialBlob,
                     cred.CredentialBlobSize as usize,
                 );
-                String::from_utf8(slice.to_vec()).ok()
+                use zeroize::Zeroize;
+                let mut raw_bytes = slice.to_vec();
+                let parsed = std::str::from_utf8(&raw_bytes)
+                    .ok()
+                    .map(|s| Zeroizing::new(s.to_string()));
+                raw_bytes.zeroize();
+                parsed
             }
         };
         unsafe { CredFree(cred_ptr as *const c_void) };
@@ -399,9 +413,10 @@ mod imp {
 
     pub fn delete_credential_windows(target: &str) {
         use windows_sys::Win32::Security::Credentials::{CredDeleteW, CRED_TYPE_GENERIC};
-        let target_w = wide_null(target);
-        unsafe {
-            let _ = CredDeleteW(target_w.as_ptr(), CRED_TYPE_GENERIC, 0);
+        if let Ok(target_w) = try_wide_null(target) {
+            unsafe {
+                let _ = CredDeleteW(target_w.as_ptr(), CRED_TYPE_GENERIC, 0);
+            }
         }
     }
 }
@@ -443,7 +458,7 @@ mod imp {
         Err("El guardado de credenciales solo está disponible en Windows.".to_string())
     }
 
-    pub fn load_credential_windows(_target: &str) -> Option<String> {
+    pub fn load_credential_windows(_target: &str) -> Option<zeroize::Zeroizing<String>> {
         None
     }
 

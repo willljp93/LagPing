@@ -864,8 +864,7 @@ export function SettingsView({
         </h2>
         <p className="text-xs text-[var(--np-text-muted)] leading-relaxed">
           Al portar a escritorio con{' '}
-          <strong className="text-[var(--np-text)] font-semibold">Rust + Tauri v2</strong> (o{' '}
-          <strong className="text-[var(--np-text)] font-semibold">Slint</strong>), los materiales
+          <strong className="text-[var(--np-text)] font-semibold">Rust + Slint</strong>, los materiales
           Mica/Acrylic se enlazan a Windows DWM, el acento automático se lee de WinRT, las
           contraseñas pasan a{' '}
           <strong className="text-[var(--np-text)] font-semibold">Windows Credential Manager</strong>{' '}
