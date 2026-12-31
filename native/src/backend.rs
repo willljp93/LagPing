@@ -3162,11 +3162,6 @@ pub fn load_state_with_warning() -> (AppState, Option<String>) {
     load_state_from_path(&path)
 }
 
-#[cfg(test)]
-pub fn load_state() -> AppState {
-    load_state_with_warning().0
-}
-
 pub fn save_state(state: &AppState) {
     let path = state_file_path();
     if let Ok(json) = build_export_json(state) {
@@ -3277,9 +3272,13 @@ mod tests {
             .filter(|d| d.group_id == "grp-hosts")
             .all(|d| d.paused && d.status == DeviceStatus::Paused));
 
-        // grp-hosts solo tiene PC y destino por dominio (sin soporte de credenciales SSH)
-        let skipped = assign_profile_to_group(&mut st, "grp-hosts", "cred-mikrotik").unwrap();
-        assert_eq!(skipped, 0);
+        // grp-hosts tiene una PC (compatible con SSH/credenciales) y un destino por dominio (no compatible)
+        let assigned_hosts = assign_profile_to_group(&mut st, "grp-hosts", "cred-mikrotik").unwrap();
+        assert_eq!(assigned_hosts, 1);
+        let pc = st.devices.iter().find(|d| d.id == "dev-pc-admin").unwrap();
+        let dom = st.devices.iter().find(|d| d.id == "dev-dom-dns").unwrap();
+        assert_eq!(pc.credential_mode, CredentialMode::Shared);
+        assert_eq!(dom.credential_mode, CredentialMode::None);
         // grp-core incluye equipos compatibles con credenciales
         let updated = assign_profile_to_group(&mut st, "grp-core", "cred-mikrotik").unwrap();
         assert!(updated >= 1);
